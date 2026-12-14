@@ -65,10 +65,10 @@ function formatTagLine(tags) {
   return names.length ? names.map((t) => `#${t}`).join(" ") : "";
 }
 
-function buildDictionaryMarkdown({ date, structuredContent, sourceUrl, location, tags }) {
+function buildDictionaryMarkdown({ date, structuredContent, sourceUrl, location, tags, aliases }) {
   // generated text never carries live #tags — only the footer tag line does
   const body = escapeInlineTags((structuredContent || "").trim());
-  const frontmatterLines = ["---", "aliases: []"];
+  const frontmatterLines = ["---", ...window.YTNGFrontmatter.formatAliasLines(aliases)];
   if (location) {
     frontmatterLines.push(`location: ${location.lat}, ${location.lon}`);
   }
@@ -91,13 +91,13 @@ function buildDictionaryMarkdown({ date, structuredContent, sourceUrl, location,
   return lines.join("\n");
 }
 
-function buildBusinessMarkdown({ date, time, title, foundedBy, foundedOn, headquarters, summary, offerings, sourceUrl, location, tags }) {
+function buildBusinessMarkdown({ date, time, title, foundedBy, foundedOn, headquarters, summary, offerings, sourceUrl, location, tags, aliases }) {
   const esc = escapeInlineTags; // generated text never carries live #tags
   const cleanOfferings = Array.isArray(offerings) ? offerings.filter(Boolean) : [];
   const offeringsLines = cleanOfferings.length ? cleanOfferings.map((item) => `- ${esc(item)}`) : ["- N/A"];
 
   // frontmatter always present, aliases first — same shape as dictionary notes
-  const lines = ["---", "aliases: []"];
+  const lines = ["---", ...window.YTNGFrontmatter.formatAliasLines(aliases)];
   if (location) lines.push(`location: ${location.lat}, ${location.lon}`);
   lines.push("---", "");
   lines.push(`#### ${date}  ${time}`);
@@ -910,6 +910,10 @@ function resolveWikipediaSource(term, wikiData) {
   if (!sectionTitle) {
     return {
       articleTitle,
+      // File name for the note: "ICC (International Criminal Court)" when the article is
+      // known by its abbreviation, otherwise the article title (see lib/aliases.js).
+      noteTitle: wikiData?.noteTitle || articleTitle,
+      aliases: Array.isArray(wikiData?.aliases) ? wikiData.aliases : [],
       sourceLabel: articleTitle,
       sourceUrl: articleUrl,
       extract: wikiData?.extract || ""
@@ -924,6 +928,8 @@ function resolveWikipediaSource(term, wikiData) {
 
   return {
     articleTitle: noteTitle,
+    noteTitle,
+    aliases: [],
     sourceLabel: `${noteTitle} (section of ${articleTitle})`,
     sourceUrl: articleUrl.includes("#")
       ? articleUrl
@@ -1089,7 +1095,8 @@ ${extract.slice(0, 180000)}`
     structuredContent: dictContent,
     sourceUrl: articleUrl,
     location: wikiData?.location || null,
-    tags: noteTags
+    tags: noteTags,
+    aliases: source.aliases
   });
 
   throwIfCancelled(signal);
@@ -1098,7 +1105,7 @@ ${extract.slice(0, 180000)}`
   try {
     saveResult = await saveNoteToServer({
       markdown,
-      noteTitle: articleTitle,
+      noteTitle: source.noteTitle || articleTitle,
       noteType: "dictionary"
     });
     panel.appendLog(`Saved note: ${saveResult.fileName}`);
@@ -1220,7 +1227,8 @@ ${extract.slice(0, 180000)}`
     offerings: parsed.offerings,
     sourceUrl: articleUrl,
     location: wikiData?.location || null,
-    tags: noteTags
+    tags: noteTags,
+    aliases: source.aliases
   });
 
   throwIfCancelled(signal);
@@ -1229,7 +1237,7 @@ ${extract.slice(0, 180000)}`
   try {
     saveResult = await saveNoteToServer({
       markdown,
-      noteTitle: articleTitle,
+      noteTitle: source.noteTitle || articleTitle,
       noteType: "business"
     });
     panel.appendLog(`Saved note: ${saveResult.fileName}`);
