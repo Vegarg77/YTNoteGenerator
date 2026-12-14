@@ -218,7 +218,9 @@ const server = http.createServer(async (req, res) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), cfg.getConfig().WIKI_API_TIMEOUT_MS);
     try {
-      const page = await wiki.getWikipediaPage(title, ctrl.signal, articleUrlParam);
+      // kind=business: a company for a business note, which also reads its infobox names.
+      const business = url.searchParams.get("kind") === "business";
+      const page = await wiki.getWikipediaPage(title, ctrl.signal, articleUrlParam, { business });
       sendJson(res, 200, page);
     } catch (err) {
       sendText(res, 502, `Wikipedia page lookup failed: ${err.message}`);

@@ -541,3 +541,68 @@ describe("getWikipediaPage", () => {
     }
   });
 });
+
+describe("getWikipediaPage business infobox names", () => {
+  const BREVILLE_QUERY = {
+    query: {
+      pages: [{
+        pageid: 5244218,
+        ns: 0,
+        title: "Breville Group",
+        fullurl: "https://en.wikipedia.org/wiki/Breville_Group",
+        extract: "Breville Group Limited, or simply Breville, is an Australian multinational manufacturer and marketer of home appliances, headquartered in Alexandria, New South Wales.\n\n== History ==\nBreville was founded in 1932."
+      }]
+    }
+  };
+  const BREVILLE_WIKITEXT = {
+    parse: {
+      title: "Breville Group",
+      wikitext: "{{Short description|Australian appliance company}}\n{{Infobox company\n| name = Breville Group Limited\n| logo = [[File:Breville logo.svg|frameless]]\n| type = [[Public company|Public]]\n| traded_as = {{ASX|BRG}}\n}}\n'''Breville Group Limited''', or simply '''Breville''', is …"
+    }
+  };
+
+  it("reads the company infobox for a business note, with one lead-section request", async () => {
+    const calls = stubFetch([BREVILLE_QUERY, BREVILLE_WIKITEXT]);
+    try {
+      const page = await wiki.getWikipediaPage("Breville Group", undefined, undefined, { business: true });
+      assert.strictEqual(page.noteTitle, "Breville Group");
+      assert.deepStrictEqual(page.aliases, ["Breville Group Limited", "Breville"]);
+      assert.strictEqual(calls.length, 2);
+      const parse = new URL(calls[1].url).searchParams;
+      assert.strictEqual(parse.get("action"), "parse");
+      assert.strictEqual(parse.get("page"), "Breville Group");
+      assert.strictEqual(parse.get("prop"), "wikitext");
+      assert.strictEqual(parse.get("section"), "0");
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("makes no infobox request for a dictionary note", async () => {
+    const calls = stubFetch([BREVILLE_QUERY]);
+    try {
+      const page = await wiki.getWikipediaPage("Breville Group", undefined, undefined);
+      assert.deepStrictEqual(page.aliases, ["Breville Group Limited", "Breville"]);
+      assert.strictEqual(calls.length, 1);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("still makes the note from the opening sentence when the infobox lookup fails", async () => {
+    let call = 0;
+    global.fetch = async () => {
+      call += 1;
+      if (call === 1) {
+        return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify(BREVILLE_QUERY) };
+      }
+      return { ok: false, status: 500, statusText: "Server Error", text: async () => "boom" };
+    };
+    try {
+      const page = await wiki.getWikipediaPage("Breville Group", undefined, undefined, { business: true });
+      assert.deepStrictEqual(page.aliases, ["Breville Group Limited", "Breville"]);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+});

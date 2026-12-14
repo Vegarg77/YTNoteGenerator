@@ -464,10 +464,12 @@ async function fetchWikipediaSuggestions(query) {
   return Array.isArray(data?.suggestions) ? data.suggestions : [];
 }
 
-async function fetchWikipediaPage(title, articleUrl, signal) {
+// kind "business": the page is a company, and its infobox names become aliases too.
+async function fetchWikipediaPage(title, articleUrl, signal, kind) {
   const params = new URLSearchParams();
   if (title) params.set("title", title);
   if (articleUrl) params.set("url", articleUrl);
+  if (kind === "business") params.set("kind", "business");
   let resp;
   try {
     resp = await fetch(`/api/wikipedia-page?${params.toString()}`, { signal });
@@ -951,7 +953,7 @@ async function preflightWikipediaEntries(items) {
     // page for the same chip.
     delete item.entry.prefetched;
     try {
-      const data = await fetchWikipediaPage(item.entry.title, item.entry.url);
+      const data = await fetchWikipediaPage(item.entry.title, item.entry.url, undefined, item.itemType);
       const options = Array.isArray(data?.disambiguation) ? data.disambiguation : [];
       if (options.length) {
         disambiguations.push({ ...item, options });
@@ -1126,7 +1128,7 @@ async function processWikipediaBusiness({ apiKey, model, entry, panel, signal })
     panel.setProgress("Loading Wikipedia article", 15);
     const fetchHb = startHeartbeat(panel, "Loading Wikipedia article", 15);
     try {
-      wikiData = await fetchWikipediaPage(term, entry.url, signal);
+      wikiData = await fetchWikipediaPage(term, entry.url, signal, "business");
     } finally {
       stopHeartbeat(fetchHb);
     }
