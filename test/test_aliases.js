@@ -29,6 +29,13 @@ const CURIE_EXTRACT = [
   "Above TC the material is paramagnetic. TC depends on the material. Below TC it is ferromagnetic."
 ].join("\n");
 
+const STAINLESS_EXTRACT = [
+  "Stainless steel is an iron-based alloy that contains chromium, making it resistant to rust and corrosion. Alternatively, it is known as inox (an abbreviation of the French term inoxydable, meaning non-oxidizable), corrosion-resistant steel (CRES), Nirosta (an abbreviation of the German term nichtrostender Stahl) or rustless steel. Stainless steel's corrosion resistance comes from a chromium content of at least 10.5%.",
+  "",
+  "== Properties ==",
+  "Stainless steel does not rust easily. CRES is the term used in aerospace."
+].join("\n");
+
 describe("extractLeadNames", () => {
   it("titles an abbreviation-led article 'ICC (International Criminal Court)' with the full name as alias", () => {
     assert.deepStrictEqual(extractLeadNames("International Criminal Court", ICC_EXTRACT), {
@@ -41,6 +48,26 @@ describe("extractLeadNames", () => {
     assert.deepStrictEqual(extractLeadNames("Basic oxygen steelmaking", BOS_EXTRACT), {
       noteTitle: "Basic oxygen steelmaking",
       aliases: ["Linz-Donawitz steelmaking", "Oxygen converter process"]
+    });
+  });
+
+  it("reads other names from a later 'Alternatively, it is known as' sentence and drops CRES", () => {
+    assert.deepStrictEqual(extractLeadNames("Stainless steel", STAINLESS_EXTRACT), {
+      noteTitle: "Stainless steel",
+      aliases: ["Inox", "Corrosion-resistant steel", "Nirosta", "Rustless steel"]
+    });
+  });
+
+  it("ignores a later 'known as a …' description and 'named after'", () => {
+    const extract = "Paris is the capital of France. It is known as a centre of fashion. It is named after the Parisii.";
+    assert.deepStrictEqual(extractLeadNames("Paris", extract), { noteTitle: "Paris", aliases: [] });
+  });
+
+  it("only reads later sentences whose subject is the article", () => {
+    const extract = "Bessemer process is a steelmaking method. Its main rival is known as the open hearth. It is also called the pneumatic process.";
+    assert.deepStrictEqual(extractLeadNames("Bessemer process", extract), {
+      noteTitle: "Bessemer process",
+      aliases: ["Pneumatic process"]
     });
   });
 
