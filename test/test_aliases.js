@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 
-const { extractLeadNames, isAbbreviation, leadParagraph } = require("../lib/aliases");
+const { extractLeadNames, extractInfoboxNames, isAbbreviation, leadParagraph } = require("../lib/aliases");
 const { formatAliasLines } = require("../webapp/frontmatter");
 const wiki = require("../lib/wiki");
 
@@ -121,6 +121,91 @@ describe("extractLeadNames", () => {
   it("ignores names that are too long to be names", () => {
     const extract = "Widget, also known as a thing that is made in very large factories all over the world, is a product.";
     assert.deepStrictEqual(extractLeadNames("Widget", extract).aliases, []);
+  });
+});
+
+describe("extractLeadNames for companies", () => {
+  it("adds the full legal name and 'or simply' name (Breville Group)", () => {
+    const extract = "Breville Group Limited, or simply Breville, is an Australian multinational manufacturer and marketer of home appliances, headquartered in Alexandria.";
+    assert.deepStrictEqual(extractLeadNames("Breville Group", extract), {
+      noteTitle: "Breville Group",
+      aliases: ["Breville Group Limited", "Breville"]
+    });
+  });
+
+  it("reads '(doing business as X)' after a comma-separated legal form (Meta)", () => {
+    const extract = "Meta Platforms, Inc. (doing business as Meta), headquartered in Menlo Park, California, is an American multinational technology company.";
+    assert.deepStrictEqual(extractLeadNames("Meta Platforms", extract).aliases, ["Meta Platforms, Inc.", "Meta"]);
+  });
+
+  it("reads 'trading as X' and keeps the abbreviation title (KFC)", () => {
+    const extract = "KFC Corporation, trading as Kentucky Fried Chicken (KFC), is an American multinational fast food restaurant chain.";
+    assert.deepStrictEqual(extractLeadNames("KFC", extract), {
+      noteTitle: "KFC",
+      aliases: ["KFC Corporation", "Kentucky Fried Chicken"]
+    });
+  });
+
+  it("adds the full name written before an abbreviation title (IBM)", () => {
+    const extract = "International Business Machines Corporation (IBM) is an American multinational technology company. IBM was founded in 1911.";
+    assert.deepStrictEqual(extractLeadNames("IBM", extract), {
+      noteTitle: "IBM",
+      aliases: ["International Business Machines Corporation"]
+    });
+  });
+
+  it("adds nothing when the opening sentence gives no other name (The Coca-Cola Company)", () => {
+    const extract = "The Coca-Cola Company is an American multinational corporation founded in January 1892, headquartered in Atlanta, Georgia.";
+    assert.deepStrictEqual(extractLeadNames("The Coca-Cola Company", extract).aliases, []);
+  });
+
+  it("puts infobox names first and does not repeat them", () => {
+    const extract = "Meta Platforms, Inc. (doing business as Meta) is an American technology company.";
+    assert.deepStrictEqual(
+      extractLeadNames("Meta Platforms", extract, { extraNames: ["Meta Platforms, Inc.", "Meta"] }).aliases,
+      ["Meta Platforms, Inc.", "Meta"]
+    );
+    assert.deepStrictEqual(
+      extractLeadNames("Acme", "", { extraNames: ["Acme Corporation", "Acme"] }).aliases,
+      ["Acme Corporation"]
+    );
+  });
+
+  it("does not take a sentence opener as a full name", () => {
+    const extract = "In chemistry, sodium chloride (salt) is an ionic compound.";
+    assert.deepStrictEqual(extractLeadNames("Salt", extract).aliases, []);
+  });
+});
+
+describe("extractInfoboxNames", () => {
+  it("reads the name above the logo and the trade name, cleaned of markup", () => {
+    const wikitext = [
+      "{{Short description|American technology company}}",
+      "{{Infobox company",
+      "| name = Meta Platforms, Inc.<ref name=\"sec\">{{cite web|url=x|title=10-K}}</ref>",
+      "| logo = [[File:Meta logo.svg|frameless]]",
+      "| trade_name = [[Meta (brand)|Meta]]",
+      "| former_name = {{ubl|TheFacebook, Inc. (2004-2005)|Facebook, Inc. (2005-2021)}}",
+      "| traded_as = {{NASDAQ|META}}",
+      "}}",
+      "'''Meta Platforms, Inc.''' is a company."
+    ].join("\n");
+    assert.deepStrictEqual(extractInfoboxNames(wikitext), ["Meta Platforms, Inc.", "Meta"]);
+  });
+
+  it("skips names in another language or script and keeps the first line", () => {
+    const wikitext = "{{Infobox company\n| name = {{lang|ja|ソニーグループ株式会社}}\n| trade_name = Sony<br />ソニー\n}}";
+    assert.deepStrictEqual(extractInfoboxNames(wikitext), ["Sony"]);
+  });
+
+  it("keeps splitting fields after a stray closing bracket", () => {
+    const wikitext = "{{Infobox company\n| logo = Logo.svg]]\n| name = Acme Corporation\n| trade_name = Acme\n}}";
+    assert.deepStrictEqual(extractInfoboxNames(wikitext), ["Acme Corporation", "Acme"]);
+  });
+
+  it("returns nothing without an infobox", () => {
+    assert.deepStrictEqual(extractInfoboxNames("'''Acme''' is a company."), []);
+    assert.deepStrictEqual(extractInfoboxNames(""), []);
   });
 });
 
