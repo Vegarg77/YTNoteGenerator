@@ -43,7 +43,12 @@ For each video, the app:
 
 - **Dictionary notes**: Search Wikipedia terms with autocomplete, then generate Obsidian dictionary entries with YAML frontmatter.
 - **Business notes**: Extract business/organization info (founders, headquarters, offerings) from Wikipedia into structured notes.
-- Both note types carry `aliases: []` frontmatter.
+- Both note types carry `aliases` frontmatter filled with the article's other names from
+  its opening sentence ("also known as Linz-Donawitz steelmaking or the oxygen converter
+  process", "or Curie point"). Abbreviation lists are left out, except one: when the article
+  has a single abbreviation of 3+ letters and uses it more than the full name, the note is
+  titled `ICC (International Criminal Court)` and the full name becomes an alias. Native-
+  language names are not included. Section notes keep `aliases: []`.
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
