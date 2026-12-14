@@ -63,6 +63,16 @@ describe("extractLeadNames", () => {
     assert.deepStrictEqual(extractLeadNames("Paris", extract), { noteTitle: "Paris", aliases: [] });
   });
 
+  it("keeps a capitalised 'A'/'An' title and handles regex characters in the title", () => {
+    assert.deepStrictEqual(extractLeadNames("C++", "C++ is a programming language. It is also known as Cee Plus Plus."), {
+      noteTitle: "C++",
+      aliases: ["Cee Plus Plus"]
+    });
+    const extract = "Climate film is a documentary. It is also known as An Inconvenient Sequel.";
+    // Kept, not dropped; the leading article is trimmed like "the oxygen converter process".
+    assert.deepStrictEqual(extractLeadNames("Climate film", extract).aliases, ["Inconvenient Sequel"]);
+  });
+
   it("only reads later sentences whose subject is the article", () => {
     const extract = "Bessemer process is a steelmaking method. Its main rival is known as the open hearth. It is also called the pneumatic process.";
     assert.deepStrictEqual(extractLeadNames("Bessemer process", extract), {
