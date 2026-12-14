@@ -198,6 +198,11 @@ describe("extractInfoboxNames", () => {
     assert.deepStrictEqual(extractInfoboxNames(wikitext), ["Sony"]);
   });
 
+  it("keeps splitting fields after a stray closing bracket", () => {
+    const wikitext = "{{Infobox company\n| logo = Logo.svg]]\n| name = Acme Corporation\n| trade_name = Acme\n}}";
+    assert.deepStrictEqual(extractInfoboxNames(wikitext), ["Acme Corporation", "Acme"]);
+  });
+
   it("returns nothing without an infobox", () => {
     assert.deepStrictEqual(extractInfoboxNames("'''Acme''' is a company."), []);
     assert.deepStrictEqual(extractInfoboxNames(""), []);
