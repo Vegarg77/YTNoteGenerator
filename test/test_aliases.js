@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 
-const { extractLeadNames, extractInfoboxNames, isAbbreviation, leadParagraph } = require("../lib/aliases");
+const { extractLeadNames, extractInfoboxNames, readInfoboxAliases, nativeNames, isAbbreviation, leadParagraph } = require("../lib/aliases");
 const { formatAliasLines } = require("../webapp/frontmatter");
 const wiki = require("../lib/wiki");
 
@@ -177,6 +177,145 @@ describe("extractLeadNames for companies", () => {
   });
 });
 
+// Lead wikitext shaped like the real articles' (Dec 2026): infobox fields as written there,
+// footnotes included.
+const VANCE_WIKITEXT = [
+  "{{Short description|Vice President of the United States since 2025}}",
+  "{{Infobox officeholder",
+  "| name = JD Vance",
+  "| image = JD Vance official portrait.jpg",
+  "| office = [[Vice President of the United States]]",
+  "| birth_name = James Donald Bowman",
+  "| birth_date = {{birth date and age|1984|8|2}}",
+  "| birth_place = [[Middletown, Ohio]], U.S.",
+  "}}",
+  "'''James David Vance'''{{efn|Born James Donald Bowman}} (born '''James Donald Bowman'''; August 2, 1984) is …"
+].join("\n");
+const VANCE_EXTRACT = "James David Vance (born James Donald Bowman; August 2, 1984) is an American politician, author, venture capitalist, and Marine Corps veteran serving as the 50th vice president of the United States.\n\n== Early life ==\nVance was born in Middletown, Ohio.";
+
+const CHILE_WIKITEXT = "{{Infobox country\n| conventional_long_name = Republic of Chile\n| common_name = Chile\n| native_name = {{native name|es|República de Chile}}\n| image_flag = Flag of Chile.svg\n| capital = [[Santiago]]\n}}";
+const CHILE_EXTRACT = "Chile, officially the Republic of Chile, is a country in the Southern Cone of southwestern South America.";
+
+const NETHERLANDS_WIKITEXT = "{{Infobox country\n| conventional_long_name = Netherlands\n| common_name = Netherlands\n| native_name = {{native name|nl|Nederland}}{{efn|In [[West Frisian language|West Frisian]]: ''Nederlân''}}\n| image_flag = Flag of the Netherlands.svg\n}}";
+const NETHERLANDS_EXTRACT = "The Netherlands, also informally known as Holland, is a country in Northwestern Europe, with overseas territories in the Caribbean. It is the largest of the four constituent countries of the Kingdom of the Netherlands.";
+
+function namesFor(title, extract, wikitext) {
+  const infobox = readInfoboxAliases(wikitext);
+  return extractLeadNames(title, extract, { kind: infobox.kind, infoboxNames: infobox.names });
+}
+
+describe("extractLeadNames for people", () => {
+  it("keeps the page title and adds the full and birth names (JD Vance)", () => {
+    assert.deepStrictEqual(namesFor("JD Vance", VANCE_EXTRACT, VANCE_WIKITEXT), {
+      noteTitle: "JD Vance",
+      aliases: ["James David Vance", "James Donald Bowman"]
+    });
+  });
+
+  it("skips a pronunciation and a birth date, and does not repeat the infobox birth name", () => {
+    const extract = "Barack Hussein Obama II (bə-RAHK hoo-SAYN oh-BAH-mə; born August 4, 1961) is an American politician.";
+    const wikitext = "{{Infobox officeholder\n| name = Barack Obama\n| birth_name = Barack Hussein Obama II\n| birth_date = {{birth date and age|1961|8|4}}\n}}";
+    assert.deepStrictEqual(namesFor("Barack Obama", extract, wikitext).aliases, ["Barack Hussein Obama II"]);
+  });
+
+  it("reads a stage name's full name and a 'born' name with a suffix", () => {
+    const gaga = "Stefani Joanne Angelina Germanotta (born March 28, 1986), known professionally as Lady Gaga, is an American singer.";
+    assert.deepStrictEqual(
+      namesFor("Lady Gaga", gaga, "{{Infobox musical artist\n| name = Lady Gaga\n| birth_date = {{birth date and age|1986|3|28}}\n}}").aliases,
+      ["Stefani Joanne Angelina Germanotta"]
+    );
+    const king = "Martin Luther King Jr. (born Michael King Jr.; January 15, 1929 – April 4, 1968) was an American Baptist minister.";
+    assert.deepStrictEqual(
+      namesFor("Martin Luther King Jr.", king, "{{Infobox person\n| name = Martin Luther King Jr.\n| birth_date = {{birth date|1929|1|15}}\n}}").aliases,
+      ["Michael King Jr."]
+    );
+  });
+
+  it("does not take a bare 'née' surname as a birth name", () => {
+    const extract = "Hillary Diane Rodham Clinton (née Rodham; born October 26, 1947) is an American politician.";
+    const wikitext = "{{Infobox officeholder\n| name = Hillary Clinton\n| birth_date = {{birth date and age|1947|10|26}}\n}}";
+    assert.deepStrictEqual(namesFor("Hillary Clinton", extract, wikitext).aliases, ["Hillary Diane Rodham Clinton"]);
+  });
+
+  it("adds nothing when the article opens with the title itself", () => {
+    const extract = "Ludwig van Beethoven (baptised 17 December 1770 – 26 March 1827) was a German composer.";
+    const wikitext = "{{Infobox person\n| name = Ludwig van Beethoven\n| birth_date = baptised 17 December 1770\n}}";
+    assert.deepStrictEqual(namesFor("Ludwig van Beethoven", extract, wikitext), { noteTitle: "Ludwig van Beethoven", aliases: [] });
+  });
+
+  it("does not read people's names from an article without a person infobox", () => {
+    assert.deepStrictEqual(extractLeadNames("JD Vance", VANCE_EXTRACT), { noteTitle: "JD Vance", aliases: [] });
+  });
+});
+
+describe("extractLeadNames for countries", () => {
+  it("adds the official English name and the native name (Chile)", () => {
+    assert.deepStrictEqual(namesFor("Chile", CHILE_EXTRACT, CHILE_WIKITEXT), {
+      noteTitle: "Chile",
+      aliases: ["Republic of Chile", "República de Chile"]
+    });
+  });
+
+  it("adds the native name and not a footnote, and never the title (Netherlands)", () => {
+    assert.deepStrictEqual(namesFor("Netherlands", NETHERLANDS_EXTRACT, NETHERLANDS_WIKITEXT), {
+      noteTitle: "Netherlands",
+      aliases: ["Nederland"]
+    });
+  });
+
+  it("reads 'officially the X' when the infobox has no long name", () => {
+    const wikitext = "{{Infobox country\n| common_name = Chile\n| native_name = {{native name|es|República de Chile}}\n}}";
+    assert.deepStrictEqual(namesFor("Chile", CHILE_EXTRACT, wikitext).aliases, ["República de Chile", "Republic of Chile"]);
+  });
+
+  it("adds one alias per language and keeps long official names", () => {
+    const switzerland = "{{Infobox country\n| conventional_long_name = Swiss Confederation\n| common_name = Switzerland\n| native_name = {{native name list |tag1=de |name1=Schweizerische Eidgenossenschaft |tag2=fr |name2=Confédération suisse |tag3=it |name3=Confederazione Svizzera |tag4=rm |name4=Confederaziun svizra}}\n}}";
+    assert.deepStrictEqual(
+      namesFor("Switzerland", "Switzerland, officially the Swiss Confederation, is a landlocked country.", switzerland).aliases,
+      ["Swiss Confederation", "Schweizerische Eidgenossenschaft", "Confédération suisse", "Confederazione Svizzera", "Confederaziun svizra"]
+    );
+    const uk = "{{Infobox country\n| conventional_long_name = United Kingdom of Great Britain and Northern Ireland\n| common_name = United Kingdom\n}}";
+    assert.deepStrictEqual(
+      namesFor("United Kingdom", "The United Kingdom is a country in Northwestern Europe.", uk).aliases,
+      ["United Kingdom of Great Britain and Northern Ireland"]
+    );
+  });
+
+  it("keeps a native name in its own script and the page title as note title", () => {
+    const japan = "{{Infobox country\n| conventional_long_name = Japan\n| common_name = Japan\n| native_name = {{nobold|{{lang|ja|日本国}}}}\n}}";
+    assert.deepStrictEqual(namesFor("Japan", "Japan is an island country in East Asia.", japan), { noteTitle: "Japan", aliases: ["日本国"] });
+  });
+});
+
+describe("nativeNames", () => {
+  it("reads every native-name template and drops labels, footnotes and markup", () => {
+    assert.deepStrictEqual(
+      nativeNames("{{native name|nl|Nederland}}<br />{{native name|fy|Nederlân}}<ref>x</ref>"),
+      ["Nederland", "Nederlân"]
+    );
+    assert.deepStrictEqual(
+      nativeNames("{{unbulleted list|{{lang|nl|Koninkrijk België}}|{{lang|fr|Royaume de Belgique}}|{{lang|de|Königreich Belgien}}}}"),
+      ["Koninkrijk België", "Royaume de Belgique", "Königreich Belgien"]
+    );
+    assert.deepStrictEqual(nativeNames("{{lang-fr|République française}}"), ["République française"]);
+    assert.deepStrictEqual(nativeNames("''[[Nederland]]''&nbsp;(Dutch){{efn|note}}"), ["Nederland"]);
+    assert.deepStrictEqual(nativeNames(""), []);
+  });
+});
+
+describe("readInfoboxAliases", () => {
+  it("tells a person, a country, a company and anything else apart", () => {
+    assert.deepStrictEqual(readInfoboxAliases(VANCE_WIKITEXT), { kind: "person", names: ["James Donald Bowman"] });
+    assert.deepStrictEqual(readInfoboxAliases(CHILE_WIKITEXT), { kind: "country", names: ["Republic of Chile", "República de Chile"] });
+    assert.deepStrictEqual(
+      readInfoboxAliases("{{Infobox company\n| name = Acme Corporation\n| trade_name = Acme\n}}", { business: true }),
+      { kind: "business", names: ["Acme Corporation", "Acme"] }
+    );
+    assert.deepStrictEqual(readInfoboxAliases("{{Infobox river\n| name = Rhine\n}}"), { kind: "", names: [] });
+    assert.deepStrictEqual(readInfoboxAliases(""), { kind: "", names: [] });
+  });
+});
+
 describe("extractInfoboxNames", () => {
   it("reads the name above the logo and the trade name, cleaned of markup", () => {
     const wikitext = [
@@ -251,6 +390,45 @@ describe("getWikipediaPage names", () => {
       const page = await wiki.getWikipediaPage("International Criminal Court");
       assert.strictEqual(page.noteTitle, "ICC (International Criminal Court)");
       assert.deepStrictEqual(page.aliases, ["International Criminal Court"]);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("reads a person's infobox from the same request (JD Vance)", async () => {
+    const calls = [];
+    global.fetch = async (url) => {
+      calls.push(String(url));
+      const page = {
+        pageid: 3, ns: 0, title: "JD Vance", fullurl: "https://en.wikipedia.org/wiki/JD_Vance", extract: VANCE_EXTRACT,
+        revisions: [{ slots: { main: { contentmodel: "wikitext", content: VANCE_WIKITEXT } } }]
+      };
+      return { ok: true, status: 200, statusText: "OK", text: async () => JSON.stringify({ query: { pages: [page] } }) };
+    };
+    try {
+      const page = await wiki.getWikipediaPage("JD Vance");
+      assert.strictEqual(page.noteTitle, "JD Vance");
+      assert.deepStrictEqual(page.aliases, ["James David Vance", "James Donald Bowman"]);
+      assert.strictEqual(calls.length, 1);
+      const sent = new URL(calls[0]).searchParams;
+      assert.match(sent.get("prop"), /revisions/);
+      assert.strictEqual(sent.get("rvprop"), "content");
+      assert.strictEqual(sent.get("rvslots"), "main");
+      assert.strictEqual(sent.get("rvsection"), "0");
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("reads a country's infobox from the same request (Chile)", async () => {
+    stub({
+      pageid: 4, ns: 0, title: "Chile", fullurl: "https://en.wikipedia.org/wiki/Chile", extract: CHILE_EXTRACT,
+      revisions: [{ slots: { main: { content: CHILE_WIKITEXT } } }]
+    });
+    try {
+      const page = await wiki.getWikipediaPage("Chile");
+      assert.strictEqual(page.noteTitle, "Chile");
+      assert.deepStrictEqual(page.aliases, ["Republic of Chile", "República de Chile"]);
     } finally {
       global.fetch = REAL_FETCH;
     }
