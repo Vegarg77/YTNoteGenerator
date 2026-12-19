@@ -36,6 +36,20 @@ const STAINLESS_EXTRACT = [
   "Stainless steel does not rust easily. CRES is the term used in aerospace."
 ].join("\n");
 
+// The ALS opening sentence, rebuilt from its shape (Wikipedia could not be fetched when this
+// was written): names after an abbreviation in parentheses and a dashed aside.
+const ALS_BODY = [
+  "",
+  "== Signs and symptoms ==",
+  "ALS affects motor neurons. ALS usually starts in the limbs. People with ALS lose strength."
+].join("\n");
+const ALS_EXTRACT =
+  "Amyotrophic lateral sclerosis (ALS), also known as motor neuron disease (MND) or\u2014in the United States\u2014Lou Gehrig's disease (LGD), is a rare, terminal neurodegenerative disorder." +
+  ALS_BODY;
+const ALS_CHARCOT_EXTRACT =
+  "Amyotrophic lateral sclerosis (ALS), also known as motor neuron disease (MND), Charcot's disease or\u2014in the United States\u2014Lou Gehrig's disease (LGD), is a rare, terminal neurodegenerative disorder." +
+  ALS_BODY;
+
 describe("extractLeadNames", () => {
   it("titles an abbreviation-led article 'ICC (International Criminal Court)' with the full name as alias", () => {
     assert.deepStrictEqual(extractLeadNames("International Criminal Court", ICC_EXTRACT), {
@@ -121,6 +135,35 @@ describe("extractLeadNames", () => {
   it("ignores names that are too long to be names", () => {
     const extract = "Widget, also known as a thing that is made in very large factories all over the world, is a product.";
     assert.deepStrictEqual(extractLeadNames("Widget", extract).aliases, []);
+  });
+
+  it("reads names past an abbreviation in parentheses and a dashed aside (ALS)", () => {
+    assert.deepStrictEqual(extractLeadNames("Amyotrophic lateral sclerosis", ALS_EXTRACT), {
+      noteTitle: "ALS (Amyotrophic lateral sclerosis)",
+      aliases: ["Amyotrophic lateral sclerosis", "Motor neuron disease", "Lou Gehrig's disease"]
+    });
+    assert.deepStrictEqual(extractLeadNames("Amyotrophic lateral sclerosis", ALS_CHARCOT_EXTRACT), {
+      noteTitle: "ALS (Amyotrophic lateral sclerosis)",
+      aliases: ["Amyotrophic lateral sclerosis", "Motor neuron disease", "Charcot's disease", "Lou Gehrig's disease"]
+    });
+  });
+
+  it("handles a spaced en-dash aside and a comma aside, but keeps an en dash inside a name", () => {
+    const enDash = "Widget disease, also known as foo syndrome or \u2013 in Britain \u2013 bar syndrome, is a condition.";
+    assert.deepStrictEqual(extractLeadNames("Widget disease", enDash).aliases, ["Foo syndrome", "Bar syndrome"]);
+    const commas = "Widget disease, also known as foo syndrome (FS), or, in the United States, bar syndrome, is a condition.";
+    assert.deepStrictEqual(extractLeadNames("Widget disease", commas).aliases, ["Foo syndrome", "Bar syndrome"]);
+    const compound = "Widget process, also known as Linz\u2013Donawitz steelmaking or the oxygen process, is a method.";
+    assert.deepStrictEqual(extractLeadNames("Widget process", compound).aliases, ["Linz\u2013Donawitz steelmaking", "Oxygen process"]);
+  });
+
+  it("stops at a dash or parenthesis the list of names does not come back from", () => {
+    const dash = "Widget, also known as Gadget\u2014a thing sold everywhere\u2014is a product.";
+    assert.deepStrictEqual(extractLeadNames("Widget", dash).aliases, ["Gadget"]);
+    const open = "Widget, also known as Gadget\u2014the best seller of all time.";
+    assert.deepStrictEqual(extractLeadNames("Widget", open).aliases, ["Gadget"]);
+    const paren = "Widget, also known as Gadget (see below) is a product.";
+    assert.deepStrictEqual(extractLeadNames("Widget", paren).aliases, ["Gadget"]);
   });
 });
 
