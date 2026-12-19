@@ -308,11 +308,47 @@ describe("extractLeadNames for countries", () => {
     });
   });
 
-  it("adds the native name and not a footnote, and never the title (Netherlands)", () => {
+  it("adds the native name and the informal name, not a footnote or the title (Netherlands)", () => {
     assert.deepStrictEqual(namesFor("Netherlands", NETHERLANDS_EXTRACT, NETHERLANDS_WIKITEXT), {
       noteTitle: "Netherlands",
-      aliases: ["Nederland"]
+      aliases: ["Nederland", "Holland"]
     });
+  });
+
+  it("reads a name after two words before 'known as' (also informally known as Holland)", () => {
+    assert.deepStrictEqual(extractLeadNames("Netherlands", NETHERLANDS_EXTRACT).aliases, ["Holland"]);
+    assert.deepStrictEqual(
+      extractLeadNames("Widget", "Widget, more commonly called Gizmo, is a device.").aliases,
+      ["Gizmo"]
+    );
+    assert.deepStrictEqual(extractLeadNames("Netherlands", "The Netherlands, informally Holland, is a country.").aliases, ["Holland"]);
+    // Not a name: lowercase after "informally", and a former name.
+    assert.deepStrictEqual(extractLeadNames("Widget", "The Widget, informally a part of the gadget family, is a thing.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Widget", "Widget, also formerly known as Gizmo, is a device.").aliases, []);
+  });
+
+  it("finds the native name past comments, footnotes and stray braces in the infobox", () => {
+    const wikitext = [
+      "{{Short description|Country in Northwestern Europe}}",
+      "<!-- See [[Names of the Netherlands]]; do not add {{lang}} here -->",
+      "{{Infobox country",
+      "| conventional_long_name = Netherlands<ref>{{cite web|title=Names|url=https://example.org/a|b}}</ref>",
+      "| common_name = the Netherlands",
+      "|<!-- Dutch only; regional languages are in the footnote -->native_name = {{native name|nl|Nederland|icon=no}}<!-- {{efn| -->{{efn|West Frisian: {{lang|fy|Nederlân}}}}",
+      "| image_flag = Flag of the Netherlands.svg <nowiki>}}</nowiki>",
+      "| capital = [[Amsterdam]]",
+      "}}"
+    ].join("\n");
+    assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Netherlands", "Nederland"] });
+    assert.deepStrictEqual(namesFor("Netherlands", NETHERLANDS_EXTRACT, wikitext).aliases, ["Nederland", "Holland"]);
+  });
+
+  it("treats an infobox with a capital and a native name as a country", () => {
+    const wikitext = "{{Infobox Netherlands country\n| native_name = {{native name|nl|Nederland}}\n| capital = [[Amsterdam]]\n}}";
+    assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Nederland"] });
+    // A city has a native name but no capital, and is not a country.
+    const city = "{{Infobox settlement\n| name = Munich\n| native_name = {{lang|de|München}}\n}}";
+    assert.deepStrictEqual(readInfoboxAliases(city), { kind: "", names: [] });
   });
 
   it("reads 'officially the X' when the infobox has no long name", () => {
