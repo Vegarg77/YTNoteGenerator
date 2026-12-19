@@ -578,6 +578,25 @@ describe("getWikipediaPage business infobox names", () => {
     }
   });
 
+  it("reads the company infobox from the query's own wikitext without a second request", async () => {
+    const withWikitext = {
+      query: {
+        pages: [{
+          ...BREVILLE_QUERY.query.pages[0],
+          revisions: [{ slots: { main: { content: BREVILLE_WIKITEXT.parse.wikitext } } }]
+        }]
+      }
+    };
+    const calls = stubFetch([withWikitext]);
+    try {
+      const page = await wiki.getWikipediaPage("Breville Group", undefined, undefined, { business: true });
+      assert.deepStrictEqual(page.aliases, ["Breville Group Limited", "Breville"]);
+      assert.strictEqual(calls.length, 1);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
   it("makes no infobox request for a dictionary note", async () => {
     const calls = stubFetch([BREVILLE_QUERY]);
     try {

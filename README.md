@@ -48,8 +48,14 @@ For each video, the app:
   process", "or Curie point", and a later "Alternatively, it is known as inox, …, or
   rustless steel"). Abbreviation lists are left out, except one: when the article
   has a single abbreviation of 3+ letters and uses it more than the full name, the note is
-  titled `ICC (International Criminal Court)` and the full name becomes an alias. Native-
-  language names are not included. Section notes keep `aliases: []`.
+  titled `ICC (International Criminal Court)` and the full name becomes an alias. Section
+  notes keep `aliases: []`.
+- People and countries keep their page title and also get names from the article's infobox
+  (read in the same Wikipedia request). A person gets their full name and birth name
+  (`JD Vance` -> "James David Vance", "James Donald Bowman"). A country gets its official
+  English name and every native-language name it lists (`Chile` -> "Republic of Chile",
+  "República de Chile"; `Netherlands` -> "Nederland"). Other notes still leave
+  native-language names out.
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
