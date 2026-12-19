@@ -343,6 +343,36 @@ describe("extractLeadNames for countries", () => {
     assert.deepStrictEqual(namesFor("Netherlands", NETHERLANDS_EXTRACT, wikitext).aliases, ["Nederland", "Holland"]);
   });
 
+  it("reads the real Netherlands infobox, which spells the template {{nativename}}", () => {
+    // The live article's lines, as scripts/check-aliases.js printed them on dockervm.
+    const wikitext = [
+      "{{Infobox country",
+      "| name = Netherlands<!--Do not change to Kingdom of the Netherlands; it has its own article.-->",
+      "| native_name = {{nativename|nl|Nederland}}",
+      "| image_flag = Flag of the Netherlands.svg",
+      "| capital = [[Amsterdam]]",
+      "}}"
+    ].join("\n");
+    assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Nederland"] });
+    assert.deepStrictEqual(namesFor("Netherlands", NETHERLANDS_EXTRACT, wikitext).aliases, ["Nederland", "Holland"]);
+  });
+
+  it("matches template and infobox names however they are spaced or capitalised", () => {
+    for (const spelling of ["native name", "Native name", "Native_name", "nativename", "Nativename", "Native  name"]) {
+      assert.deepStrictEqual(nativeNames(`{{${spelling}|nl|Nederland}}`), ["Nederland"], spelling);
+    }
+    assert.deepStrictEqual(nativeNames("{{Lang|fr|République française}}"), ["République française"]);
+    assert.deepStrictEqual(nativeNames("{{Unbulleted_list|{{Lang|nl|Koninkrijk België}}|{{lang|fr|Royaume de Belgique}}}}"), ["Koninkrijk België", "Royaume de Belgique"]);
+    assert.deepStrictEqual(
+      nativeNames("{{Nativename list |tag1=de |name1=Schweiz |tag2=fr |name2=Suisse}}"),
+      ["Schweiz", "Suisse"]
+    );
+    assert.deepStrictEqual(
+      readInfoboxAliases("{{Infobox_country\n| conventional_long_name = Republic of Chile\n| native_name = {{nativename|es|República de Chile}}\n}}"),
+      { kind: "country", names: ["Republic of Chile", "República de Chile"] }
+    );
+  });
+
   it("treats an infobox with a capital and a native name as a country", () => {
     const wikitext = "{{Infobox Netherlands country\n| native_name = {{native name|nl|Nederland}}\n| capital = [[Amsterdam]]\n}}";
     assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Nederland"] });
