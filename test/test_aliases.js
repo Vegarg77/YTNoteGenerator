@@ -243,6 +243,15 @@ describe("extractLeadNames for people", () => {
     assert.deepStrictEqual(namesFor("Ludwig van Beethoven", extract, wikitext), { noteTitle: "Ludwig van Beethoven", aliases: [] });
   });
 
+  it("keeps the infobox birth name when the opening sentence fills the alias cap", () => {
+    const extract = "Jane Ann Doe (born March 1, 1970), also known as Janie, Jay, Jade, Jenny, Jo or Jojo, is a writer.";
+    const wikitext = "{{Infobox person\n| name = Jane Doe\n| birth_name = Jane Ann Smith\n| birth_date = {{birth date|1970|3|1}}\n}}";
+    const aliases = namesFor("Jane Doe", extract, wikitext).aliases;
+    assert.strictEqual(aliases.length, 7);
+    assert.strictEqual(aliases[0], "Jane Ann Doe");
+    assert.strictEqual(aliases[aliases.length - 1], "Jane Ann Smith");
+  });
+
   it("does not read people's names from an article without a person infobox", () => {
     assert.deepStrictEqual(extractLeadNames("JD Vance", VANCE_EXTRACT), { noteTitle: "JD Vance", aliases: [] });
   });
