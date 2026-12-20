@@ -508,6 +508,10 @@ describe("names joined by a slash", () => {
     assert.deepStrictEqual(names("Death by Chocolate"), ["Death by Chocolate"]);
     assert.deepStrictEqual(names("Alpha and/or Beta"), ["Alpha and/or Beta"]);
     assert.deepStrictEqual(names("Fate/stay night"), ["Fate/stay night"]);
+    assert.deepStrictEqual(names("Fate/Zero"), ["Fate/Zero"]);
+    assert.deepStrictEqual(names("Face/Off"), ["Face/Off"]);
+    assert.deepStrictEqual(names("Music of 1990s/2000s"), ["Music of 1990s/2000s"]);
+    assert.deepStrictEqual(names("Larancha/Laranchon by the Greek historian Berossos"), ["Larancha", "Laranchon"]);
     assert.deepStrictEqual(nativeNames("{{nobold|フェイト/ゼロ}}"), ["フェイト/ゼロ"]);
     assert.deepStrictEqual(names("Ur/Urim"), ["Ur", "Urim"]);
     assert.deepStrictEqual(names("Łódź/Lodsch"), ["Łódź", "Lodsch"]);
@@ -543,6 +547,9 @@ describe("native name templates", () => {
     // A template with no text gives no language code or scheme as a name.
     assert.deepStrictEqual(nativeNames("{{transliteration|he}}"), []);
     assert.deepStrictEqual(nativeNames("{{transl|ar|ALA}}"), []);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|al-Quds}}"), ["al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar-Latn|al-Andalus}}"), ["al-Andalus"]);
+    assert.deepStrictEqual(nativeNames("&lt;b&gt;Foo"), ["Foo"]);
     assert.deepStrictEqual(nativeNames("{{nihongo|Kyoto|京都|Kyōto}}"), ["京都", "Kyōto"]);
     assert.deepStrictEqual(nativeNames("Hebrew:&#32;משה"), ["משה"]);
     assert.deepStrictEqual(nativeNames("Marks &amp; Spencer"), ["Marks & Spencer"]);
@@ -558,6 +565,11 @@ describe("native name templates", () => {
     const plain = pointed.normalize("NFD").replace(/[\u0591-\u05C7]/g, "");
     assert.ok(pointed.length > 100 && plain.length <= 100);
     assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: [plain, pointed] }).aliases, [plain]);
+    // A name from the opening sentence that only drops the infobox name's accents.
+    assert.deepStrictEqual(
+      extractLeadNames("Ivory Coast", "Ivory Coast, also known as Cote d'Ivoire, is a country.", { kind: "country", infoboxNames: ["Côte d'Ivoire"] }).aliases,
+      ["Côte d'Ivoire"]
+    );
     // й is a letter of its own, not и with an accent.
     assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
     // Indic vowel signs are letters: two names that differ by one are both kept.
