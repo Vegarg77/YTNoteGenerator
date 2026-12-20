@@ -481,6 +481,83 @@ describe("native names in any infobox", () => {
   });
 });
 
+describe("cuneiform names", () => {
+  // Ziusudra's opening sentence and infobox as written from memory of the article
+  // (Wikipedia could not be fetched from the sandbox this was written in).
+  const ZIUSUDRA = 'Ziusudra (Sumerian: 𒍣𒌓𒊒𒁺 ZI.UD.SUD.RA2 "life of long days") of Shuruppak (c. 2900 BC) is listed in the WB-62 Sumerian King List recension as the last king of Sumer prior to the Great Flood.';
+
+  it("adds the cuneiform name in the opening parenthesis, not its sign reading (Ziusudra)", () => {
+    assert.deepStrictEqual(extractLeadNames("Ziusudra", ZIUSUDRA), { noteTitle: "Ziusudra", aliases: ["𒍣𒌓𒊒𒁺"] });
+  });
+
+  it("reads {{cuneiform}} in an infobox native name, nested or with a language code", () => {
+    for (const value of [
+      "{{cuneiform|𒍣𒌓𒊒𒁺}}",
+      "{{cuneiform|sux|𒍣𒌓𒊒𒁺}}",
+      "{{cuneiform|1=𒍣𒌓𒊒𒁺}}",
+      "{{lang|sux|{{cuneiform|𒍣𒌓𒊒𒁺}}}}",
+      "{{native name|sux|{{cuneiform|𒍣𒌓𒊒𒁺}}}}",
+      "{{script|Xsux|𒍣𒌓𒊒𒁺}}",
+      "{{cuneiform|𒍣𒌓𒊒𒁺}} ''ZI.UD.SUD.RA<sub>2</sub>''"
+    ]) {
+      assert.deepStrictEqual(nativeNames(value), ["𒍣𒌓𒊒𒁺"], value);
+    }
+    const wikitext = "{{Infobox royalty\n| name = Ziusudra\n| native_name = {{cuneiform|𒍣𒌓𒊒𒁺}}\n| succession = King of Shuruppak\n}}\n'''Ziusudra''' …";
+    const infobox = readInfoboxAliases(wikitext);
+    assert.deepStrictEqual(infobox.names, ["𒍣𒌓𒊒𒁺"]);
+    // The same name in the opening sentence and the infobox is one alias.
+    assert.deepStrictEqual(
+      extractLeadNames("Ziusudra", ZIUSUDRA, { kind: infobox.kind, infoboxNames: infobox.names }).aliases,
+      ["𒍣𒌓𒊒𒁺"]
+    );
+  });
+
+  it("reads other scripts after a language label, and no romanisation or meaning", () => {
+    assert.deepStrictEqual(extractLeadNames("Moses", "Moses (Hebrew: מֹשֶׁה, romanized: Mōše) is a prophet.").aliases, ["מֹשֶׁה"]);
+    assert.deepStrictEqual(
+      extractLeadNames("Larsa", "Larsa (Sumerian: 𒌓𒀕𒆠 UD.UNUGKI, read Larsamki), also referred to as Larancha/Laranchia by Berossos, was a city.").aliases,
+      ["Larancha", "Laranchia", "𒌓𒀕𒆠"]
+    );
+    // A Latin-script name, a pronunciation and a label that is no language's add nothing.
+    assert.deepStrictEqual(extractLeadNames("Utnapishtim", "Utnapishtim (Akkadian: Ut-napišti) is a figure.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Thebes", "Thebes (/θiːbz/; lit.: θ) is a city.").aliases, []);
+  });
+
+  it("keeps native names clean, uncapped and read beside a birth name", () => {
+    // The direction mark after a right-to-left name is dropped, so it matches the infobox's.
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", "Moses (Hebrew: מֹשֶׁה\u200E, romanized: Mōše) is a prophet.", { infoboxNames: ["מֹשֶׁה"] }).aliases,
+      ["מֹשֶׁה"]
+    );
+    // Not cut with the English names when there are many of those.
+    assert.deepStrictEqual(
+      extractLeadNames("Foo", "Foo (Greek: Φου), also known as Alpha, Beta, Gamma, Delta, Epsilon, Zeta or Eta, is a city.", { infoboxNames: ["Φου"] }).aliases,
+      ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Φου"]
+    );
+    assert.deepStrictEqual(
+      extractLeadNames("Mao Zedong", "Mao Zedong (born Mao Runzhi; Chinese: 毛泽东; 26 December 1893 – 9 September 1976) was a leader.", { kind: "person" }).aliases,
+      ["Mao Runzhi", "毛泽东"]
+    );
+    // Georgian is not put in capitals; a lowercase word may come before the language.
+    assert.deepStrictEqual(extractLeadNames("Stalin", "Stalin (Georgian: იოსებ ჯუღაშვილი) was a leader.").aliases, ["იოსებ ჯუღაშვილი"]);
+    assert.deepStrictEqual(
+      extractLeadNames("Gilgamesh", "Gilgamesh (Akkadian: 𒀭𒄑𒂆𒈦; originally Sumerian: 𒀭𒄑𒉋𒂵𒎌) was a hero.").aliases,
+      ["𒀭𒄑𒂆𒈦", "𒀭𒄑𒉋𒂵𒎌"]
+    );
+  });
+
+  it("skips an etymology, and reads a script label, a middle dot and a cuneiform template's text", () => {
+    assert.deepStrictEqual(extractLeadNames("Alcohol", 'Alcohol (from Arabic: الكحل al-kuḥl, "kohl") is a compound.').aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Democracy", "Democracy (from Ancient Greek: δημοκρατία) is a system.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Belgrade", "Belgrade (Serbian Cyrillic: Београд) is the capital.").aliases, ["Београд"]);
+    assert.deepStrictEqual(
+      extractLeadNames("Ilham Tohti", "Ilham Tohti (Uyghur: ئىلھام تختى; Chinese: 伊力哈木·土赫提) is an economist.").aliases,
+      ["ئىلھام تختى", "伊力哈木·土赫提"]
+    );
+    assert.deepStrictEqual(nativeNames("{{cuneiform|1=𒍣𒌓𒊒𒁺|𒀭}}"), ["𒍣𒌓𒊒𒁺"]);
+  });
+});
+
 describe("names joined by a slash", () => {
   // Larsa's opening sentence as written from memory of the article (Wikipedia could not
   // be fetched from the sandbox this was written in), with and without the attribution.
