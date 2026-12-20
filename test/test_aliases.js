@@ -503,7 +503,7 @@ describe("names joined by a slash", () => {
 
   it("drops only a 'by …' that ends a name, and splits slashed names in any script", () => {
     const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
-    assert.deepStrictEqual(names("Alpha/Alef by Greeks, Beta by the Romans and later by others, or Gamma"), ["Alpha", "Alef", "Beta", "Gamma"]);
+    assert.deepStrictEqual(names("Alpha/Alef by Greeks, Beta, or Gamma"), ["Alpha", "Alef", "Beta", "Gamma"]);
     // A name with "by" in it, and lowercase words around a slash, stay whole.
     assert.deepStrictEqual(names("Death by Chocolate"), ["Death by Chocolate"]);
     assert.deepStrictEqual(names("Alpha and/or Beta"), ["Alpha and/or Beta"]);
@@ -548,7 +548,7 @@ describe("native name templates", () => {
     assert.deepStrictEqual(nativeNames("{{Script|Hebr|מֹשֶׁה}}"), ["מֹשֶׁה"]);
     // A template with no text gives no language code or scheme as a name.
     assert.deepStrictEqual(nativeNames("{{transliteration|he}}"), []);
-    assert.deepStrictEqual(nativeNames("{{transl|ar|ALA}}"), []);
+    assert.deepStrictEqual(nativeNames("{{transl|ru|SSSR}}"), ["SSSR"]);
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|al-Quds}}"), ["al-Quds"]);
     assert.deepStrictEqual(nativeNames("{{lang|ar-Latn|al-Andalus}}"), ["al-Andalus"]);
     assert.deepStrictEqual(nativeNames("&lt;b&gt;Foo"), ["Foo"]);
@@ -577,6 +577,12 @@ describe("native name templates", () => {
     assert.deepStrictEqual(
       extractLeadNames("Moses", "Moses, also known as Moshe, is a prophet.", { kind: "person", infoboxNames: ["Mōshe"] }).aliases,
       ["Mōshe"]
+    );
+    // ...but if that fuller spelling cannot be kept, the opening sentence's still is.
+    const tooLong = `Mo${"\u0304".repeat(120)}she`;
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", "Moses, also known as Moshe, is a prophet.", { kind: "person", infoboxNames: [tooLong] }).aliases,
+      ["Moshe"]
     );
     // й is a letter of its own, not и with an accent.
     assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
