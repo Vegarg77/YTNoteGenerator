@@ -481,6 +481,48 @@ describe("native names in any infobox", () => {
   });
 });
 
+describe("names joined by a slash", () => {
+  // Larsa's opening sentence as written from memory of the article (Wikipedia could not
+  // be fetched from the sandbox this was written in), with and without the attribution.
+  const LARSA = "Larsa (Sumerian: UD.UNUGKI, read Larsamki), also referred to as Larancha/Laranchia by Berossos and connected with the biblical Ellasar, was an important city-state of ancient Sumer, the center of the cult of the sun god Utu.";
+  const LARSA_SHORT = "Larsa (Sumerian: UD.UNUGKI), also referred to as Larancha / Laranchia, was an important city-state of ancient Sumer.";
+
+  it("makes each slashed name its own alias, without who used it (Larsa)", () => {
+    assert.deepStrictEqual(extractLeadNames("Larsa", LARSA), { noteTitle: "Larsa", aliases: ["Larancha", "Laranchia"] });
+    assert.deepStrictEqual(extractLeadNames("Larsa", LARSA_SHORT), { noteTitle: "Larsa", aliases: ["Larancha", "Laranchia"] });
+  });
+
+  it("keeps dates, fractions, addresses and short or all-capital pairs whole", () => {
+    const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
+    assert.deepStrictEqual(names("Season 2001/02"), ["Season 2001/02"]);
+    assert.deepStrictEqual(names("AC/DC"), ["AC/DC"]);
+    assert.deepStrictEqual(names("Novo Nordisk A/S"), ["Novo Nordisk A/S"]);
+    assert.deepStrictEqual(names("Alpha / Beta or Gamma"), ["Alpha", "Beta", "Gamma"]);
+    assert.deepStrictEqual(names("Alpha/Alpha"), ["Alpha"]);
+  });
+
+  it("splits a plain-text native name on slashes and semicolons", () => {
+    assert.deepStrictEqual(nativeNames("Bruxelles / Brussel"), ["Bruxelles", "Brussel"]);
+    assert.deepStrictEqual(nativeNames("Hebrew: מֹשֶׁה; Arabic: مُوسَىٰ"), ["מֹשֶׁה", "مُوسَىٰ"]);
+  });
+});
+
+describe("native name templates", () => {
+  it("skips a transliteration's scheme code and reads the older {{lang-xx}} and {{Script}} forms", () => {
+    assert.deepStrictEqual(nativeNames("{{lang|ar|مُوسَىٰ}} {{transl|ar|ALA|Mūsā}}"), ["مُوسَىٰ", "Mūsā"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|he|ISO|Mōše}}"), ["Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{transl|Mōše}}"), ["Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{lang-he|מֹשֶׁה|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{Script|Hebr|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+  });
+
+  it("keeps an accented native name for a title written without the accents", () => {
+    assert.deepStrictEqual(extractLeadNames("Montreal", "Montreal is the largest city in Quebec.", { infoboxNames: ["Montréal"] }).aliases, ["Montréal"]);
+    // Indic vowel signs are letters: two names that differ by one are both kept.
+    assert.deepStrictEqual(extractLeadNames("Mumbai", "Mumbai is a city in India.", { infoboxNames: ["मुंबई", "मुम्बई"] }).aliases, ["मुंबई", "मुम्बई"]);
+  });
+});
+
 describe("nativeNames", () => {
   it("reads every native-name template and drops labels, footnotes and markup", () => {
     assert.deepStrictEqual(

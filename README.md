@@ -57,6 +57,9 @@ For each video, the app:
   "República de Chile"; `Netherlands` -> "Nederland"). Any other article whose infobox
   shows a native-language name under its title gets it too, in its own script, with a
   transliteration when the infobox gives one (`Moses` -> "מֹשֶׁה", `Munich` -> "München").
+- Names joined by a slash become separate aliases (`Larsa`, "also referred to as
+  Larancha/Laranchia by Berossos" -> "Larancha", "Laranchia"); dates like 2001/02 and
+  pairs like AC/DC stay whole.
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
