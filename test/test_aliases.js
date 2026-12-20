@@ -507,6 +507,8 @@ describe("names joined by a slash", () => {
     // A name with "by" in it, and lowercase words around a slash, stay whole.
     assert.deepStrictEqual(names("Death by Chocolate"), ["Death by Chocolate"]);
     assert.deepStrictEqual(names("Alpha and/or Beta"), ["Alpha and/or Beta"]);
+    assert.deepStrictEqual(names("Fate/stay night"), ["Fate/stay night"]);
+    assert.deepStrictEqual(nativeNames("{{nobold|フェイト/ゼロ}}"), ["フェイト/ゼロ"]);
     assert.deepStrictEqual(names("Ur/Urim"), ["Ur", "Urim"]);
     assert.deepStrictEqual(names("Łódź/Lodsch"), ["Łódź", "Lodsch"]);
     assert.deepStrictEqual(nativeNames("Київ/Киев"), ["Київ", "Киев"]);
@@ -538,12 +540,24 @@ describe("native name templates", () => {
     assert.deepStrictEqual(nativeNames("{{transl|Mōše}}"), ["Mōše"]);
     assert.deepStrictEqual(nativeNames("{{lang-he|מֹשֶׁה|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
     assert.deepStrictEqual(nativeNames("{{Script|Hebr|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    // A template with no text gives no language code or scheme as a name.
+    assert.deepStrictEqual(nativeNames("{{transliteration|he}}"), []);
+    assert.deepStrictEqual(nativeNames("{{transl|ar|ALA}}"), []);
+    assert.deepStrictEqual(nativeNames("{{nihongo|Kyoto|京都|Kyōto}}"), ["京都", "Kyōto"]);
+    assert.deepStrictEqual(nativeNames("Hebrew:&#32;משה"), ["משה"]);
+    assert.deepStrictEqual(nativeNames("Marks &amp; Spencer"), ["Marks & Spencer"]);
+    assert.deepStrictEqual(nativeNames("Afrikaans: Kaapstad"), ["Kaapstad"]);
   });
 
   it("keeps an accented native name for a title written without the accents", () => {
     assert.deepStrictEqual(extractLeadNames("Montreal", "Montreal is the largest city in Quebec.", { infoboxNames: ["Montréal"] }).aliases, ["Montréal"]);
     // The fullest spelling is kept whatever order the infobox lists them in.
     assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: ["Moshe", "Mōshe", "משה", "מֹשֶׁה"] }).aliases, ["Mōshe", "מֹשֶׁה"]);
+    // When the fullest spelling is too long to keep, the next one is kept instead.
+    const pointed = "מֹשֶׁ".repeat(21);
+    const plain = pointed.normalize("NFD").replace(/[\u0591-\u05C7]/g, "");
+    assert.ok(pointed.length > 100 && plain.length <= 100);
+    assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: [plain, pointed] }).aliases, [plain]);
     // й is a letter of its own, not и with an accent.
     assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
     // Indic vowel signs are letters: two names that differ by one are both kept.
