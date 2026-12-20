@@ -870,15 +870,20 @@ describe("time qualifiers after a name", () => {
     assert.deepStrictEqual(lead("Bar from November 30, 1930, or Baz 1897 – 1930"), ["Bar", "Baz"]);
     assert.deepStrictEqual(lead("Bar (from 1897), or from 1897 Baz"), ["Bar", "Baz"]);
     assert.deepStrictEqual(lead("Bar in 79 A.D."), ["Bar"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo, also known as Bar until 300 B.C. It is a city.").aliases, ["Bar"]);
+    assert.deepStrictEqual(lead("Bar, later the Baz Corporation"), ["Bar", "Baz Corporation"]);
   });
 
   it("drops a date in an infobox name and in quotes", () => {
-    assert.deepStrictEqual(extractLeadNames("Foo", "Foo is a thing.", { infoboxNames: ["Bar (from 1897)", "“Baz from 1990”"] }).aliases, ["Bar", "Baz"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo is a thing.", { infoboxNames: ["Bar (from 1897)", "“Baz since 1990”"] }).aliases, ["Bar", "Baz"]);
+    // The cleaned name is the spelling: the infobox's "Bár" wins over the lead's "Bar".
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo, also known as Bar, is a thing.", { infoboxNames: ["Bár (from 1897)"] }).aliases, ["Bár"]);
   });
 
   it("keeps names that hold numbers or time words", () => {
     // "in", "after" and the like before a bare year can be part of a name.
     assert.deepStrictEqual(lead("Murder in 1999 or Life after 2000"), ["Murder in 1999", "Life after 2000"]);
+    assert.deepStrictEqual(lead("Postcards from 1999 or Windows 2000 — or NT —"), ["Postcards from 1999", "Windows 2000"]);
     assert.deepStrictEqual(
       lead("Apollo 11, Boeing 737-800, Blink-182 or Class of 1984"),
       ["Apollo 11", "Boeing 737-800", "Blink-182", "Class of 1984"]
