@@ -501,6 +501,23 @@ describe("names joined by a slash", () => {
     assert.deepStrictEqual(names("Alpha/Alpha"), ["Alpha"]);
   });
 
+  it("drops only a 'by …' that ends a name, and splits slashed names in any script", () => {
+    const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
+    assert.deepStrictEqual(names("Alpha by Greeks, Beta by the Romans, or Gamma"), ["Alpha", "Beta", "Gamma"]);
+    assert.deepStrictEqual(names("Ur/Urim"), ["Ur", "Urim"]);
+    assert.deepStrictEqual(names("Łódź/Lodsch"), ["Łódź", "Lodsch"]);
+    assert.deepStrictEqual(nativeNames("Київ/Киев"), ["Київ", "Киев"]);
+    assert.deepStrictEqual(nativeNames("משה/موسى"), ["משה", "موسى"]);
+  });
+
+  it("keeps a colon that is part of a name and drops a language label", () => {
+    assert.deepStrictEqual(nativeNames("{{lang|fr|Star Wars : La Menace fantôme}}"), ["Star Wars : La Menace fantôme"]);
+    assert.deepStrictEqual(nativeNames("{{lang|en|Mission: Impossible}}"), ["Mission: Impossible"]);
+    assert.deepStrictEqual(nativeNames("Mission: Impossible"), ["Mission: Impossible"]);
+    assert.deepStrictEqual(nativeNames("Old Church Slavonic: Мѡѵсей"), ["Мѡѵсей"]);
+    assert.deepStrictEqual(nativeNames("French: Montréal"), ["Montréal"]);
+  });
+
   it("splits a plain-text native name on slashes and semicolons", () => {
     assert.deepStrictEqual(nativeNames("Bruxelles / Brussel"), ["Bruxelles", "Brussel"]);
     assert.deepStrictEqual(nativeNames("Hebrew: מֹשֶׁה; Arabic: مُوسَىٰ"), ["מֹשֶׁה", "مُوسَىٰ"]);
