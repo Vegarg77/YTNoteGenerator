@@ -12,7 +12,7 @@ const { readInfoboxAliases } = require("../lib/aliases");
 const { getWikipediaPage } = require("../lib/wiki");
 
 const API = "https://en.wikipedia.org/w/api.php";
-const NAME_FIELD_RE = /^\s*\|?\s*(?:<!--[\s\S]*?-->\s*)?(?:conventional_long_name|common_name|native_name\w*|birth_name|full_name|name|trade_name)\s*=/i;
+const NAME_FIELD_RE = /^\s*\|?\s*(?:<!--[\s\S]*?-->\s*)?(?:conventional_long_name|common_name|native_name\w*|native_lang\d+_name\d+|birth_name|full_name|name|trade_name)\s*=/i;
 
 async function check(title) {
   const params = new URLSearchParams({

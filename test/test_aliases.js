@@ -376,9 +376,10 @@ describe("extractLeadNames for countries", () => {
   it("treats an infobox with a capital and a native name as a country", () => {
     const wikitext = "{{Infobox Netherlands country\n| native_name = {{native name|nl|Nederland}}\n| capital = [[Amsterdam]]\n}}";
     assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Nederland"] });
-    // A city has a native name but no capital, and is not a country.
+    // A city has a native name but no capital, and is not a country; its native name is
+    // still kept.
     const city = "{{Infobox settlement\n| name = Munich\n| native_name = {{lang|de|München}}\n}}";
-    assert.deepStrictEqual(readInfoboxAliases(city), { kind: "", names: [] });
+    assert.deepStrictEqual(readInfoboxAliases(city), { kind: "", names: ["München"] });
   });
 
   it("reads 'officially the X' when the infobox has no long name", () => {
@@ -405,6 +406,81 @@ describe("extractLeadNames for countries", () => {
   });
 });
 
+// Moses's infobox as written from memory of the article (Wikipedia could not be fetched
+// from the sandbox this was written in): a religious biography with a birth place, so it
+// reads as a person, and his Hebrew name in native_name.
+const MOSES_WIKITEXT = [
+  "{{Short description|Hebrew prophet and lawgiver}}",
+  "{{Infobox religious biography",
+  "| name = Moses",
+  "| native_name = {{nobold|{{lang|he|מֹשֶׁה}}}}",
+  "| native_name_lang = he",
+  "| image = Moses-Michelangelo.jpg",
+  "| birth_place = [[Goshen (Bible)|Goshen]], [[Lower Egypt]]<ref>{{cite book|title=Exodus}}</ref>",
+  "| death_place = [[Mount Nebo]], [[Moab]]",
+  "| religion = [[Yahwism]]",
+  "}}",
+  "'''Moses''' is considered the most important [[prophet]] in [[Judaism]]."
+].join("\n");
+const MOSES_EXTRACT = "Moses is considered the most important prophet in Judaism and one of the most important prophets in Christianity, Islam, the Druze faith, the Baháʼí Faith, and other Abrahamic religions.";
+
+describe("native names in any infobox", () => {
+  it("adds a person's native name in its own script (Moses)", () => {
+    const infobox = readInfoboxAliases(MOSES_WIKITEXT);
+    assert.deepStrictEqual(infobox, { kind: "person", names: ["מֹשֶׁה"] });
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", MOSES_EXTRACT, { kind: infobox.kind, infoboxNames: infobox.names }),
+      { noteTitle: "Moses", aliases: ["מֹשֶׁה"] }
+    );
+  });
+
+  it("reads the native name however the template writes it, with its transliteration", () => {
+    const moses = (value) => readInfoboxAliases(`{{Infobox religious biography\n| name = Moses\n| native_name = ${value}\n| birth_place = Goshen\n}}`).names;
+    assert.deepStrictEqual(moses("{{langx|he|מֹשֶׁה|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}} {{transliteration|he|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(moses("{{script/Hebrew|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{Hebrew|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{rtl-lang|he|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{native name|he|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    // A plain-text value: the "Hebrew:" label and a pronunciation are not part of the name.
+    assert.deepStrictEqual(moses("Hebrew: מֹשֶׁה {{IPA|he|moˈʃe}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}}<br />{{lang|ar|مُوسَىٰ}}"), ["מֹשֶׁה", "مُوسَىٰ"]);
+    // native_name_lang only names the language.
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}}\n| native_name_lang = he"), ["מֹשֶׁה"]);
+  });
+
+  it("drops a native name that only differs from a kept name by accents or vowel points", () => {
+    const names = ["מֹשֶׁה", "משה", "Mōshe", "Moshe"];
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", MOSES_EXTRACT, { kind: "person", infoboxNames: names }).aliases,
+      ["מֹשֶׁה", "Mōshe"]
+    );
+    // The page title itself is not repeated without its accents either.
+    assert.deepStrictEqual(
+      extractLeadNames("Zürich", "Zürich is the largest city in Switzerland.", { infoboxNames: ["Zurich", "Züri"] }).aliases,
+      ["Züri"]
+    );
+  });
+
+  it("adds the native name of a city's or a company's infobox", () => {
+    const city = readInfoboxAliases("{{Infobox settlement\n| name = Munich\n| native_name = {{lang|de|München}}\n| native_name_lang = de\n}}");
+    assert.deepStrictEqual(
+      extractLeadNames("Munich", "Munich is the capital of Bavaria.", { kind: city.kind, infoboxNames: city.names }),
+      { noteTitle: "Munich", aliases: ["München"] }
+    );
+    const company = readInfoboxAliases(
+      "{{Infobox company\n| name = Toyota Motor Corporation\n| native_name = {{lang|ja|トヨタ自動車株式会社}}\n}}",
+      { business: true }
+    );
+    assert.deepStrictEqual(company, { kind: "business", names: ["Toyota Motor Corporation"], nativeNames: ["トヨタ自動車株式会社"] });
+  });
+
+  it("reads a royal's numbered native-language names", () => {
+    const wikitext = "{{Infobox royalty\n| name = Wilhelmina\n| birth_date = 1880\n| native_lang1 = Dutch\n| native_lang1_name1 = Wilhelmina Helena Pauline Maria\n}}";
+    assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "person", names: ["Wilhelmina Helena Pauline Maria"] });
+  });
+});
+
 describe("nativeNames", () => {
   it("reads every native-name template and drops labels, footnotes and markup", () => {
     assert.deepStrictEqual(
@@ -427,7 +503,7 @@ describe("readInfoboxAliases", () => {
     assert.deepStrictEqual(readInfoboxAliases(CHILE_WIKITEXT), { kind: "country", names: ["Republic of Chile", "República de Chile"] });
     assert.deepStrictEqual(
       readInfoboxAliases("{{Infobox company\n| name = Acme Corporation\n| trade_name = Acme\n}}", { business: true }),
-      { kind: "business", names: ["Acme Corporation", "Acme"] }
+      { kind: "business", names: ["Acme Corporation", "Acme"], nativeNames: [] }
     );
     assert.deepStrictEqual(readInfoboxAliases("{{Infobox river\n| name = Rhine\n}}"), { kind: "", names: [] });
     assert.deepStrictEqual(readInfoboxAliases(""), { kind: "", names: [] });
@@ -547,6 +623,20 @@ describe("getWikipediaPage names", () => {
       const page = await wiki.getWikipediaPage("Chile");
       assert.strictEqual(page.noteTitle, "Chile");
       assert.deepStrictEqual(page.aliases, ["Republic of Chile", "República de Chile"]);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("reads a person's native name from the same request (Moses)", async () => {
+    stub({
+      pageid: 5, ns: 0, title: "Moses", fullurl: "https://en.wikipedia.org/wiki/Moses", extract: MOSES_EXTRACT,
+      revisions: [{ slots: { main: { content: MOSES_WIKITEXT } } }]
+    });
+    try {
+      const page = await wiki.getWikipediaPage("Moses");
+      assert.strictEqual(page.noteTitle, "Moses");
+      assert.deepStrictEqual(page.aliases, ["מֹשֶׁה"]);
     } finally {
       global.fetch = REAL_FETCH;
     }
