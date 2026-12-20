@@ -510,6 +510,8 @@ describe("names joined by a slash", () => {
     assert.deepStrictEqual(names("Fate/stay night"), ["Fate/stay night"]);
     assert.deepStrictEqual(names("Fate/Zero"), ["Fate/Zero"]);
     assert.deepStrictEqual(names("Face/Off"), ["Face/Off"]);
+    assert.deepStrictEqual(names("Windows/386"), ["Windows/386"]);
+    assert.deepStrictEqual(names("Love/Hate Stand by Me"), ["Love/Hate Stand by Me"]);
     assert.deepStrictEqual(names("Music of 1990s/2000s"), ["Music of 1990s/2000s"]);
     assert.deepStrictEqual(names("Larancha/Laranchon by the Greek historian Berossos"), ["Larancha", "Laranchon"]);
     assert.deepStrictEqual(nativeNames("{{nobold|フェイト/ゼロ}}"), ["フェイト/ゼロ"]);
@@ -550,6 +552,8 @@ describe("native name templates", () => {
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|al-Quds}}"), ["al-Quds"]);
     assert.deepStrictEqual(nativeNames("{{lang|ar-Latn|al-Andalus}}"), ["al-Andalus"]);
     assert.deepStrictEqual(nativeNames("&lt;b&gt;Foo"), ["Foo"]);
+    assert.deepStrictEqual(nativeNames("Caf&eacute; Nero"), ["Caf&eacute; Nero"]);
+    assert.deepStrictEqual(nativeNames("Kingdom: Hawaiʻi"), ["Kingdom: Hawaiʻi"]);
     assert.deepStrictEqual(nativeNames("{{nihongo|Kyoto|京都|Kyōto}}"), ["京都", "Kyōto"]);
     assert.deepStrictEqual(nativeNames("Hebrew:&#32;משה"), ["משה"]);
     assert.deepStrictEqual(nativeNames("Marks &amp; Spencer"), ["Marks & Spencer"]);
@@ -569,6 +573,10 @@ describe("native name templates", () => {
     assert.deepStrictEqual(
       extractLeadNames("Ivory Coast", "Ivory Coast, also known as Cote d'Ivoire, is a country.", { kind: "country", infoboxNames: ["Côte d'Ivoire"] }).aliases,
       ["Côte d'Ivoire"]
+    );
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", "Moses, also known as Moshe, is a prophet.", { kind: "person", infoboxNames: ["Mōshe"] }).aliases,
+      ["Mōshe"]
     );
     // й is a letter of its own, not и with an accent.
     assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
