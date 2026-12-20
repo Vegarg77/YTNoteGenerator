@@ -376,9 +376,10 @@ describe("extractLeadNames for countries", () => {
   it("treats an infobox with a capital and a native name as a country", () => {
     const wikitext = "{{Infobox Netherlands country\n| native_name = {{native name|nl|Nederland}}\n| capital = [[Amsterdam]]\n}}";
     assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "country", names: ["Nederland"] });
-    // A city has a native name but no capital, and is not a country.
+    // A city has a native name but no capital, and is not a country; its native name is
+    // still kept.
     const city = "{{Infobox settlement\n| name = Munich\n| native_name = {{lang|de|München}}\n}}";
-    assert.deepStrictEqual(readInfoboxAliases(city), { kind: "", names: [] });
+    assert.deepStrictEqual(readInfoboxAliases(city), { kind: "", names: ["München"] });
   });
 
   it("reads 'officially the X' when the infobox has no long name", () => {
@@ -405,6 +406,191 @@ describe("extractLeadNames for countries", () => {
   });
 });
 
+// Moses's infobox as written from memory of the article (Wikipedia could not be fetched
+// from the sandbox this was written in): a religious biography with a birth place, so it
+// reads as a person, and his Hebrew name in native_name.
+const MOSES_WIKITEXT = [
+  "{{Short description|Hebrew prophet and lawgiver}}",
+  "{{Infobox religious biography",
+  "| name = Moses",
+  "| native_name = {{nobold|{{lang|he|מֹשֶׁה}}}}",
+  "| native_name_lang = he",
+  "| image = Moses-Michelangelo.jpg",
+  "| birth_place = [[Goshen (Bible)|Goshen]], [[Lower Egypt]]<ref>{{cite book|title=Exodus}}</ref>",
+  "| death_place = [[Mount Nebo]], [[Moab]]",
+  "| religion = [[Yahwism]]",
+  "}}",
+  "'''Moses''' is considered the most important [[prophet]] in [[Judaism]]."
+].join("\n");
+const MOSES_EXTRACT = "Moses is considered the most important prophet in Judaism and one of the most important prophets in Christianity, Islam, the Druze faith, the Baháʼí Faith, and other Abrahamic religions.";
+
+describe("native names in any infobox", () => {
+  it("adds a person's native name in its own script (Moses)", () => {
+    const infobox = readInfoboxAliases(MOSES_WIKITEXT);
+    assert.deepStrictEqual(infobox, { kind: "person", names: ["מֹשֶׁה"] });
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", MOSES_EXTRACT, { kind: infobox.kind, infoboxNames: infobox.names }),
+      { noteTitle: "Moses", aliases: ["מֹשֶׁה"] }
+    );
+  });
+
+  it("reads the native name however the template writes it, with its transliteration", () => {
+    const moses = (value) => readInfoboxAliases(`{{Infobox religious biography\n| name = Moses\n| native_name = ${value}\n| birth_place = Goshen\n}}`).names;
+    assert.deepStrictEqual(moses("{{langx|he|מֹשֶׁה|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}} {{transliteration|he|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(moses("{{script/Hebrew|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{Hebrew|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{rtl-lang|he|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{native name|he|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    // A plain-text value: the "Hebrew:" label and a pronunciation are not part of the name.
+    assert.deepStrictEqual(moses("Hebrew: מֹשֶׁה {{IPA|he|moˈʃe}}"), ["מֹשֶׁה"]);
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}}<br />{{lang|ar|مُوسَىٰ}}"), ["מֹשֶׁה", "مُوسَىٰ"]);
+    // native_name_lang only names the language.
+    assert.deepStrictEqual(moses("{{lang|he|מֹשֶׁה}}\n| native_name_lang = he"), ["מֹשֶׁה"]);
+  });
+
+  it("drops a native name that only differs from a kept name by accents or vowel points", () => {
+    const names = ["מֹשֶׁה", "משה", "Mōshe", "Moshe"];
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", MOSES_EXTRACT, { kind: "person", infoboxNames: names }).aliases,
+      ["מֹשֶׁה", "Mōshe"]
+    );
+    // The page title itself is not repeated without its accents either.
+    assert.deepStrictEqual(
+      extractLeadNames("Zürich", "Zürich is the largest city in Switzerland.", { infoboxNames: ["Zurich", "Züri"] }).aliases,
+      ["Züri"]
+    );
+  });
+
+  it("adds the native name of a city's or a company's infobox", () => {
+    const city = readInfoboxAliases("{{Infobox settlement\n| name = Munich\n| native_name = {{lang|de|München}}\n| native_name_lang = de\n}}");
+    assert.deepStrictEqual(
+      extractLeadNames("Munich", "Munich is the capital of Bavaria.", { kind: city.kind, infoboxNames: city.names }),
+      { noteTitle: "Munich", aliases: ["München"] }
+    );
+    const company = readInfoboxAliases(
+      "{{Infobox company\n| name = Toyota Motor Corporation\n| native_name = {{lang|ja|トヨタ自動車株式会社}}\n}}",
+      { business: true }
+    );
+    assert.deepStrictEqual(company, { kind: "business", names: ["Toyota Motor Corporation"], nativeNames: ["トヨタ自動車株式会社"] });
+  });
+
+  it("reads a royal's numbered native-language names", () => {
+    const wikitext = "{{Infobox royalty\n| name = Wilhelmina\n| birth_date = 1880\n| native_lang1 = Dutch\n| native_lang1_name1 = Wilhelmina Helena Pauline Maria\n}}";
+    assert.deepStrictEqual(readInfoboxAliases(wikitext), { kind: "person", names: ["Wilhelmina Helena Pauline Maria"] });
+  });
+});
+
+describe("names joined by a slash", () => {
+  // Larsa's opening sentence as written from memory of the article (Wikipedia could not
+  // be fetched from the sandbox this was written in), with and without the attribution.
+  const LARSA = "Larsa (Sumerian: UD.UNUGKI, read Larsamki), also referred to as Larancha/Laranchia by Berossos and connected with the biblical Ellasar, was an important city-state of ancient Sumer, the center of the cult of the sun god Utu.";
+  const LARSA_SHORT = "Larsa (Sumerian: UD.UNUGKI), also referred to as Larancha / Laranchia, was an important city-state of ancient Sumer.";
+
+  it("makes each slashed name its own alias, without who used it (Larsa)", () => {
+    assert.deepStrictEqual(extractLeadNames("Larsa", LARSA), { noteTitle: "Larsa", aliases: ["Larancha", "Laranchia"] });
+    assert.deepStrictEqual(extractLeadNames("Larsa", LARSA_SHORT), { noteTitle: "Larsa", aliases: ["Larancha", "Laranchia"] });
+  });
+
+  it("keeps dates, fractions, addresses and short or all-capital pairs whole", () => {
+    const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
+    assert.deepStrictEqual(names("Season 2001/02"), ["Season 2001/02"]);
+    assert.deepStrictEqual(names("AC/DC"), ["AC/DC"]);
+    assert.deepStrictEqual(names("Novo Nordisk A/S"), ["Novo Nordisk A/S"]);
+    assert.deepStrictEqual(names("Alpha / Beta or Gamma"), ["Alpha", "Beta", "Gamma"]);
+    assert.deepStrictEqual(names("Alpha/Alpha"), ["Alpha"]);
+  });
+
+  it("drops only a 'by …' that ends a name, and splits slashed names in any script", () => {
+    const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
+    assert.deepStrictEqual(names("Alpha/Alef by Greeks, Beta, or Gamma"), ["Alpha", "Alef", "Beta", "Gamma"]);
+    // A name with "by" in it, and lowercase words around a slash, stay whole.
+    assert.deepStrictEqual(names("Death by Chocolate"), ["Death by Chocolate"]);
+    assert.deepStrictEqual(names("Alpha and/or Beta"), ["Alpha and/or Beta"]);
+    assert.deepStrictEqual(names("Fate/stay night"), ["Fate/stay night"]);
+    assert.deepStrictEqual(names("Fate/Zero"), ["Fate/Zero"]);
+    assert.deepStrictEqual(names("Face/Off"), ["Face/Off"]);
+    assert.deepStrictEqual(names("Windows/386"), ["Windows/386"]);
+    assert.deepStrictEqual(names("Love/Hate Stand by Me"), ["Love/Hate Stand by Me"]);
+    assert.deepStrictEqual(names("Music of 1990s/2000s"), ["Music of 1990s/2000s"]);
+    assert.deepStrictEqual(names("Larancha/Laranchon by the Greek historian Berossos"), ["Larancha", "Laranchon"]);
+    assert.deepStrictEqual(nativeNames("{{nobold|フェイト/ゼロ}}"), ["フェイト/ゼロ"]);
+    assert.deepStrictEqual(names("Ur/Urim"), ["Ur", "Urim"]);
+    assert.deepStrictEqual(names("Łódź/Lodsch"), ["Łódź", "Lodsch"]);
+    assert.deepStrictEqual(nativeNames("Київ/Киев"), ["Київ", "Киев"]);
+    assert.deepStrictEqual(nativeNames("משה/موسى"), ["משה", "موسى"]);
+  });
+
+  it("keeps a colon that is part of a name and drops a language label", () => {
+    assert.deepStrictEqual(nativeNames("{{lang|fr|Star Wars : La Menace fantôme}}"), ["Star Wars : La Menace fantôme"]);
+    assert.deepStrictEqual(nativeNames("{{lang|en|Mission: Impossible}}"), ["Mission: Impossible"]);
+    assert.deepStrictEqual(nativeNames("Mission: Impossible"), ["Mission: Impossible"]);
+    assert.deepStrictEqual(nativeNames("Old Church Slavonic: Мѡѵсей"), ["Мѡѵсей"]);
+    assert.deepStrictEqual(nativeNames("French: Montréal"), ["Montréal"]);
+    assert.deepStrictEqual(nativeNames("Mission: Impossible – Fallout"), ["Mission: Impossible – Fallout"]);
+    assert.deepStrictEqual(nativeNames("Titanic: The Musical"), ["Titanic: The Musical"]);
+    // A picture in the field is not a name.
+    assert.deepStrictEqual(nativeNames("[[File:Foo.svg|100px]]"), []);
+  });
+
+  it("splits a plain-text native name on slashes and semicolons", () => {
+    assert.deepStrictEqual(nativeNames("Bruxelles / Brussel"), ["Bruxelles", "Brussel"]);
+    assert.deepStrictEqual(nativeNames("Hebrew: מֹשֶׁה; Arabic: مُوسَىٰ"), ["מֹשֶׁה", "مُوسَىٰ"]);
+  });
+});
+
+describe("native name templates", () => {
+  it("skips a transliteration's scheme code and reads the older {{lang-xx}} and {{Script}} forms", () => {
+    assert.deepStrictEqual(nativeNames("{{lang|ar|مُوسَىٰ}} {{transl|ar|ALA|Mūsā}}"), ["مُوسَىٰ", "Mūsā"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|he|ISO|Mōše}}"), ["Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{transl|Mōše}}"), ["Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{lang-he|מֹשֶׁה|Mōše}}"), ["מֹשֶׁה", "Mōše"]);
+    assert.deepStrictEqual(nativeNames("{{Script|Hebr|מֹשֶׁה}}"), ["מֹשֶׁה"]);
+    // A template with no text gives no language code or scheme as a name.
+    assert.deepStrictEqual(nativeNames("{{transliteration|he}}"), []);
+    assert.deepStrictEqual(nativeNames("{{transl|ru|SSSR}}"), ["SSSR"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|al-Quds}}"), ["al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar-Latn|al-Andalus}}"), ["al-Andalus"]);
+    assert.deepStrictEqual(nativeNames("&lt;b&gt;Foo"), ["Foo"]);
+    assert.deepStrictEqual(nativeNames("Caf&eacute; Nero"), ["Caf&eacute; Nero"]);
+    assert.deepStrictEqual(nativeNames("Kingdom: Hawaiʻi"), ["Kingdom: Hawaiʻi"]);
+    assert.deepStrictEqual(nativeNames("{{nihongo|Kyoto|京都|Kyōto}}"), ["京都", "Kyōto"]);
+    assert.deepStrictEqual(nativeNames("Hebrew:&#32;משה"), ["משה"]);
+    assert.deepStrictEqual(nativeNames("Marks &amp; Spencer"), ["Marks & Spencer"]);
+    assert.deepStrictEqual(nativeNames("Afrikaans: Kaapstad"), ["Kaapstad"]);
+  });
+
+  it("keeps an accented native name for a title written without the accents", () => {
+    assert.deepStrictEqual(extractLeadNames("Montreal", "Montreal is the largest city in Quebec.", { infoboxNames: ["Montréal"] }).aliases, ["Montréal"]);
+    // The fullest spelling is kept whatever order the infobox lists them in.
+    assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: ["Moshe", "Mōshe", "משה", "מֹשֶׁה"] }).aliases, ["Mōshe", "מֹשֶׁה"]);
+    // When the fullest spelling is too long to keep, the next one is kept instead.
+    const pointed = "מֹשֶׁ".repeat(21);
+    const plain = pointed.normalize("NFD").replace(/[\u0591-\u05C7]/g, "");
+    assert.ok(pointed.length > 100 && plain.length <= 100);
+    assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: [plain, pointed] }).aliases, [plain]);
+    // A name from the opening sentence that only drops the infobox name's accents.
+    assert.deepStrictEqual(
+      extractLeadNames("Ivory Coast", "Ivory Coast, also known as Cote d'Ivoire, is a country.", { kind: "country", infoboxNames: ["Côte d'Ivoire"] }).aliases,
+      ["Côte d'Ivoire"]
+    );
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", "Moses, also known as Moshe, is a prophet.", { kind: "person", infoboxNames: ["Mōshe"] }).aliases,
+      ["Mōshe"]
+    );
+    // ...but if that fuller spelling cannot be kept, the opening sentence's still is.
+    const tooLong = `Mo${"\u0304".repeat(120)}she`;
+    assert.deepStrictEqual(
+      extractLeadNames("Moses", "Moses, also known as Moshe, is a prophet.", { kind: "person", infoboxNames: [tooLong] }).aliases,
+      ["Moshe"]
+    );
+    // й is a letter of its own, not и with an accent.
+    assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
+    // Indic vowel signs are letters: two names that differ by one are both kept.
+    assert.deepStrictEqual(extractLeadNames("Mumbai", "Mumbai is a city in India.", { infoboxNames: ["मुंबई", "मुम्बई"] }).aliases, ["मुंबई", "मुम्बई"]);
+  });
+});
+
 describe("nativeNames", () => {
   it("reads every native-name template and drops labels, footnotes and markup", () => {
     assert.deepStrictEqual(
@@ -427,7 +613,7 @@ describe("readInfoboxAliases", () => {
     assert.deepStrictEqual(readInfoboxAliases(CHILE_WIKITEXT), { kind: "country", names: ["Republic of Chile", "República de Chile"] });
     assert.deepStrictEqual(
       readInfoboxAliases("{{Infobox company\n| name = Acme Corporation\n| trade_name = Acme\n}}", { business: true }),
-      { kind: "business", names: ["Acme Corporation", "Acme"] }
+      { kind: "business", names: ["Acme Corporation", "Acme"], nativeNames: [] }
     );
     assert.deepStrictEqual(readInfoboxAliases("{{Infobox river\n| name = Rhine\n}}"), { kind: "", names: [] });
     assert.deepStrictEqual(readInfoboxAliases(""), { kind: "", names: [] });
@@ -547,6 +733,20 @@ describe("getWikipediaPage names", () => {
       const page = await wiki.getWikipediaPage("Chile");
       assert.strictEqual(page.noteTitle, "Chile");
       assert.deepStrictEqual(page.aliases, ["Republic of Chile", "República de Chile"]);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("reads a person's native name from the same request (Moses)", async () => {
+    stub({
+      pageid: 5, ns: 0, title: "Moses", fullurl: "https://en.wikipedia.org/wiki/Moses", extract: MOSES_EXTRACT,
+      revisions: [{ slots: { main: { content: MOSES_WIKITEXT } } }]
+    });
+    try {
+      const page = await wiki.getWikipediaPage("Moses");
+      assert.strictEqual(page.noteTitle, "Moses");
+      assert.deepStrictEqual(page.aliases, ["מֹשֶׁה"]);
     } finally {
       global.fetch = REAL_FETCH;
     }
