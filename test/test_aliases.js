@@ -295,6 +295,16 @@ describe("extractLeadNames for people", () => {
     assert.strictEqual(aliases[aliases.length - 1], "Jane Ann Smith");
   });
 
+  it("drops when a name was used, and a name that is only the title (Mother Jones)", () => {
+    // Rebuilt from the article's shape; Wikipedia could not be fetched when this was written.
+    const extract = "Mary G. Harris Jones (1837 – November 30, 1930), known as Mother Jones from 1897 onwards, was an Irish-born American schoolteacher and dressmaker who became a prominent union organizer.";
+    const wikitext = "{{Infobox person\n| name = Mary G. Harris Jones\n| birth_name = Mary G. Harris\n| birth_date = 1837\n| death_date = {{death date|1930|11|30}}\n}}";
+    assert.deepStrictEqual(namesFor("Mother Jones", extract, wikitext), {
+      noteTitle: "Mother Jones",
+      aliases: ["Mary G. Harris Jones", "Mary G. Harris"]
+    });
+  });
+
   it("does not read people's names from an article without a person infobox", () => {
     assert.deepStrictEqual(extractLeadNames("JD Vance", VANCE_EXTRACT), { noteTitle: "JD Vance", aliases: [] });
   });
@@ -840,5 +850,49 @@ describe("getWikipediaPage names", () => {
     } finally {
       global.fetch = REAL_FETCH;
     }
+  });
+});
+
+describe("time qualifiers after a name", () => {
+  const lead = (names) => extractLeadNames("Foo", `Foo, also known as ${names}, is a thing.`).aliases;
+
+  it("drops a date, decade, century or span after a name", () => {
+    assert.deepStrictEqual(lead("Bar since the 1990s or Baz in the late 19th century"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar from November 1897 onwards or Baz from 1897 to 1903"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar until 1920 or Baz from 79 AD"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar 1897–1930 or Baz (c. 1850–1900) or Qux"), ["Bar", "Baz", "Qux"]);
+    assert.deepStrictEqual(lead("Bar, later Baz"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar onwards or Baz at the time"), ["Bar", "Baz"]);
+  });
+
+  it("drops a whole date with a full stop, a comma or a spaced dash in it", () => {
+    assert.deepStrictEqual(lead("Bar from c. 1850 or Baz since Nov. 1897"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar from November 30, 1930, or Baz 1897 – 1930"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar (from 1897), or from 1897 Baz"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar in 79 A.D."), ["Bar"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo, also known as Bar until 300 B.C. It is a city.").aliases, ["Bar"]);
+    assert.deepStrictEqual(lead("Bar, later the Baz Corporation"), ["Bar", "Baz Corporation"]);
+  });
+
+  it("drops a date in an infobox name and in quotes", () => {
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo is a thing.", { infoboxNames: ["Bar (from 1897)", "“Baz since 1990”"] }).aliases, ["Bar", "Baz"]);
+    // The cleaned name is the spelling: the infobox's "Bár" wins over the lead's "Bar".
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo, also known as Bar, is a thing.", { infoboxNames: ["Bár (from 1897)"] }).aliases, ["Bár"]);
+  });
+
+  it("keeps names that hold numbers or time words", () => {
+    // "in", "after" and the like before a bare year can be part of a name.
+    assert.deepStrictEqual(lead("Murder in 1999 or Life after 2000"), ["Murder in 1999", "Life after 2000"]);
+    assert.deepStrictEqual(lead("Postcards from 1999 or Windows 2000 — or NT —"), ["Postcards from 1999", "Windows 2000"]);
+    assert.deepStrictEqual(
+      lead("Apollo 11, Boeing 737-800, Blink-182 or Class of 1984"),
+      ["Apollo 11", "Boeing 737-800", "Blink-182", "Class of 1984"]
+    );
+    assert.deepStrictEqual(lead("Since 1999, See You Later, Two in 1 or Fahrenheit 451"), ["Since 1999", "See You Later", "Two in 1", "Fahrenheit 451"]);
+  });
+
+  it("drops the qualifier from a later sentence's names too", () => {
+    const extract = "Foo is a thing. It was also known as Bar from 1897 onward.";
+    assert.deepStrictEqual(extractLeadNames("Foo", extract).aliases, ["Bar"]);
   });
 });
