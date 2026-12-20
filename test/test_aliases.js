@@ -503,7 +503,10 @@ describe("names joined by a slash", () => {
 
   it("drops only a 'by …' that ends a name, and splits slashed names in any script", () => {
     const names = (run) => extractLeadNames("Thing", `Thing, also known as ${run}, is a thing.`).aliases;
-    assert.deepStrictEqual(names("Alpha by Greeks, Beta by the Romans, or Gamma"), ["Alpha", "Beta", "Gamma"]);
+    assert.deepStrictEqual(names("Alpha/Alef by Greeks, Beta by the Romans and later by others, or Gamma"), ["Alpha", "Alef", "Beta", "Gamma"]);
+    // A name with "by" in it, and lowercase words around a slash, stay whole.
+    assert.deepStrictEqual(names("Death by Chocolate"), ["Death by Chocolate"]);
+    assert.deepStrictEqual(names("Alpha and/or Beta"), ["Alpha and/or Beta"]);
     assert.deepStrictEqual(names("Ur/Urim"), ["Ur", "Urim"]);
     assert.deepStrictEqual(names("Łódź/Lodsch"), ["Łódź", "Lodsch"]);
     assert.deepStrictEqual(nativeNames("Київ/Киев"), ["Київ", "Киев"]);
@@ -516,6 +519,10 @@ describe("names joined by a slash", () => {
     assert.deepStrictEqual(nativeNames("Mission: Impossible"), ["Mission: Impossible"]);
     assert.deepStrictEqual(nativeNames("Old Church Slavonic: Мѡѵсей"), ["Мѡѵсей"]);
     assert.deepStrictEqual(nativeNames("French: Montréal"), ["Montréal"]);
+    assert.deepStrictEqual(nativeNames("Mission: Impossible – Fallout"), ["Mission: Impossible – Fallout"]);
+    assert.deepStrictEqual(nativeNames("Titanic: The Musical"), ["Titanic: The Musical"]);
+    // A picture in the field is not a name.
+    assert.deepStrictEqual(nativeNames("[[File:Foo.svg|100px]]"), []);
   });
 
   it("splits a plain-text native name on slashes and semicolons", () => {
@@ -535,6 +542,10 @@ describe("native name templates", () => {
 
   it("keeps an accented native name for a title written without the accents", () => {
     assert.deepStrictEqual(extractLeadNames("Montreal", "Montreal is the largest city in Quebec.", { infoboxNames: ["Montréal"] }).aliases, ["Montréal"]);
+    // The fullest spelling is kept whatever order the infobox lists them in.
+    assert.deepStrictEqual(extractLeadNames("Moses", "Moses is a prophet.", { infoboxNames: ["Moshe", "Mōshe", "משה", "מֹשֶׁה"] }).aliases, ["Mōshe", "מֹשֶׁה"]);
+    // й is a letter of its own, not и with an accent.
+    assert.deepStrictEqual(extractLeadNames("Joseph", "Joseph is a name.", { infoboxNames: ["Йосиф", "Иосиф"] }).aliases, ["Йосиф", "Иосиф"]);
     // Indic vowel signs are letters: two names that differ by one are both kept.
     assert.deepStrictEqual(extractLeadNames("Mumbai", "Mumbai is a city in India.", { infoboxNames: ["मुंबई", "मुम्बई"] }).aliases, ["मुंबई", "मुम्बई"]);
   });
