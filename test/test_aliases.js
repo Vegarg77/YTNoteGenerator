@@ -865,7 +865,20 @@ describe("time qualifiers after a name", () => {
     assert.deepStrictEqual(lead("Bar onwards or Baz at the time"), ["Bar", "Baz"]);
   });
 
+  it("drops a whole date with a full stop, a comma or a spaced dash in it", () => {
+    assert.deepStrictEqual(lead("Bar from c. 1850 or Baz since Nov. 1897"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar from November 30, 1930, or Baz 1897 – 1930"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar (from 1897), or from 1897 Baz"), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Bar in 79 A.D."), ["Bar"]);
+  });
+
+  it("drops a date in an infobox name and in quotes", () => {
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo is a thing.", { infoboxNames: ["Bar (from 1897)", "“Baz from 1990”"] }).aliases, ["Bar", "Baz"]);
+  });
+
   it("keeps names that hold numbers or time words", () => {
+    // "in", "after" and the like before a bare year can be part of a name.
+    assert.deepStrictEqual(lead("Murder in 1999 or Life after 2000"), ["Murder in 1999", "Life after 2000"]);
     assert.deepStrictEqual(
       lead("Apollo 11, Boeing 737-800, Blink-182 or Class of 1984"),
       ["Apollo 11", "Boeing 737-800", "Blink-182", "Class of 1984"]
