@@ -60,6 +60,10 @@ For each video, the app:
 - Names joined by a slash become separate aliases (`Larsa`, "also referred to as
   Larancha/Laranchia by Berossos" -> "Larancha", "Laranchia"); dates like 2001/02 and
   pairs like AC/DC stay whole.
+- Names that start with a number count (`7.62×39mm`, "also called 7.62 Soviet, formerly
+  .30 Russian Short" -> "7.62 Soviet", ".30 Russian Short"), including other names in the
+  parenthesis after the title and a former name that follows a name in use. Bare numbers,
+  dates and measurements ("1944", "the 1940s", "7.62 mm") are never aliases.
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
