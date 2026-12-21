@@ -896,3 +896,46 @@ describe("time qualifiers after a name", () => {
     assert.deepStrictEqual(extractLeadNames("Foo", extract).aliases, ["Bar"]);
   });
 });
+
+describe("names that start with a number", () => {
+  it("reads 7.62×39mm's other names, a former one included", () => {
+    // Opening sentence rebuilt from the article (Wikipedia is not reachable from the test
+    // sandbox); scripts/check-aliases.js confirms it against the live page.
+    const extract = [
+      "The 7.62×39mm (also called 7.62 Soviet, formerly .30 Russian Short) is a rimless bottlenecked intermediate cartridge of Soviet origin that was introduced in 1944.",
+      "",
+      "== History ==",
+      "The cartridge was designed during World War II."
+    ].join("\n");
+    assert.deepStrictEqual(extractLeadNames("7.62×39mm", extract).aliases, ["7.62 Soviet", ".30 Russian Short"]);
+  });
+
+  it("does not end a list of names at the dot of a number", () => {
+    const lead = (text) => extractLeadNames("Foo", text).aliases;
+    assert.deepStrictEqual(lead("Foo, also called 7.62 Soviet, formerly .30 Russian Short, is a cartridge."), ["7.62 Soviet", ".30 Russian Short"]);
+    assert.deepStrictEqual(lead("Foo, also known as .303 British or 9mm Parabellum, is a cartridge."), [".303 British", "9mm Parabellum"]);
+    assert.deepStrictEqual(lead("Foo is a cartridge. It is also called the .30 Gov't '06 or .30-06."), [".30 Gov't '06"]);
+    assert.deepStrictEqual(lead("Foo, also known as Bar Inc. Baz, is a company."), ["Bar Inc"]);
+  });
+
+  it("reads other names in the parenthesis after the title", () => {
+    const lead = (text) => extractLeadNames("Foo", text).aliases;
+    assert.deepStrictEqual(lead("Foo (also called Bar or Baz) is a thing."), ["Bar", "Baz"]);
+    assert.deepStrictEqual(lead("Foo (Russian: Фу; also known as 9mm Luger) is a thing."), ["9mm Luger", "Фу"]);
+    assert.deepStrictEqual(lead("Foo (also known as Bar from 1897 onwards) is a thing."), ["Bar"]);
+  });
+
+  it("keeps a former name only after a name in use", () => {
+    const lead = (text) => extractLeadNames("Foo", text).aliases;
+    assert.deepStrictEqual(lead("Foo, also known as Bar, formerly known as Qux, is a thing."), ["Bar", "Qux"]);
+    // On its own a former name is not read, as before.
+    assert.deepStrictEqual(extractLeadNames("Meta Platforms", "Meta Platforms, Inc. (formerly Facebook, Inc.) is an American company.").aliases, ["Meta Platforms, Inc."]);
+    assert.deepStrictEqual(lead("Foo, formerly Bar, is a thing."), []);
+  });
+
+  it("does not turn a number, a date or a measurement into a name", () => {
+    const lead = (names) => extractLeadNames("Foo", `Foo, also known as ${names}, is a thing.`).aliases;
+    assert.deepStrictEqual(lead("7.62 mm, 9mm, .303, the 1940s, 1944, March 1944, the 19th century or Bar 2"), ["Bar 2"]);
+    assert.deepStrictEqual(lead("3M, 5G or 21st Century Fox"), ["3M", "5G", "21st Century Fox"]);
+  });
+});
