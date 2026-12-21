@@ -910,6 +910,34 @@ describe("names that start with a number", () => {
     assert.deepStrictEqual(extractLeadNames("7.62×39mm", extract).aliases, ["7.62 Soviet", ".30 Russian Short"]);
   });
 
+  it("matches the title however the article spaces it", () => {
+    // The live article's wikitext opens '''7.62×39&nbsp;mm''' (also called '''7.62 Soviet''',
+    // formerly '''.30 Russian Short'''): the plain-text lead has a non-breaking space.
+    const names = ["7.62 Soviet", ".30 Russian Short"];
+    const opening = (title) =>
+      `The ${title} (also called 7.62 Soviet, formerly .30 Russian Short) is a rimless bottlenecked intermediate cartridge of Soviet origin.`;
+    assert.deepStrictEqual(extractLeadNames("7.62×39mm", opening("7.62×39\u00A0mm")).aliases, names);
+    assert.deepStrictEqual(extractLeadNames("7.62×39mm", opening("7.62×39 mm")).aliases, names);
+    assert.deepStrictEqual(extractLeadNames("7.62×39mm", opening("7.62×39&nbsp;mm")).aliases, names);
+    assert.deepStrictEqual(extractLeadNames("7.62×39mm", opening("7.62 × 39 mm")).aliases, names);
+    // A title with a space matches a non-breaking one, in a later sentence too.
+    assert.deepStrictEqual(extractLeadNames("Foo Bar", "Foo\u00A0Bar, also known as Baz, is a thing.").aliases, ["Baz"]);
+    assert.deepStrictEqual(extractLeadNames("Foo Bar", "It is a thing. Foo\u00A0Bar is also known as Baz.").aliases, ["Baz"]);
+    // Between two letters no space is added.
+    assert.deepStrictEqual(extractLeadNames("FooBar", "Foo Bar, also known as Baz, is a thing.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Foo Bar", "It is a thing. The&nbsp;Foo&nbsp;Bar is also known as Baz.").aliases, ["Baz"]);
+    // Nor between two digits: "1984" is not found in "19 84".
+    assert.deepStrictEqual(extractLeadNames("1984", "In 19 84 (also called Bar) it was. 1984 (also called Baz) is a year.").aliases, ["Baz"]);
+    // A company's full name is kept with plain spaces.
+    assert.deepStrictEqual(
+      extractLeadNames("Foo Bar", "Foo&nbsp;Bar Limited is a company.", { extraNames: ["Foo Bar Limited"] }).aliases,
+      ["Foo Bar Limited"]
+    );
+    // The full name written with non-breaking spaces still counts against the abbreviation.
+    const fbb = extractLeadNames("Foo Bar Baz", "Foo\u00A0Bar\u00A0Baz (FBB) is a thing. Foo\u00A0Bar\u00A0Baz FBB.");
+    assert.strictEqual(fbb.noteTitle, "Foo Bar Baz");
+  });
+
   it("does not end a list of names at the dot of a number", () => {
     const lead = (text) => extractLeadNames("Foo", text).aliases;
     assert.deepStrictEqual(lead("Foo, also called 7.62 Soviet, formerly .30 Russian Short, is a cartridge."), ["7.62 Soviet", ".30 Russian Short"]);
