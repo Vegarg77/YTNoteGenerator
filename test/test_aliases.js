@@ -925,6 +925,17 @@ describe("names that start with a number", () => {
     assert.deepStrictEqual(extractLeadNames("Foo Bar", "It is a thing. Foo\u00A0Bar is also known as Baz.").aliases, ["Baz"]);
     // Between two letters no space is added.
     assert.deepStrictEqual(extractLeadNames("FooBar", "Foo Bar, also known as Baz, is a thing.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Foo Bar", "It is a thing. The&nbsp;Foo&nbsp;Bar is also known as Baz.").aliases, ["Baz"]);
+    // Nor between two digits: "1984" is not found in "19 84".
+    assert.deepStrictEqual(extractLeadNames("1984", "In 19 84 (also called Bar) it was. 1984 (also called Baz) is a year.").aliases, ["Baz"]);
+    // A company's full name is kept with plain spaces.
+    assert.deepStrictEqual(
+      extractLeadNames("Foo Bar", "Foo&nbsp;Bar Limited is a company.", { extraNames: ["Foo Bar Limited"] }).aliases,
+      ["Foo Bar Limited"]
+    );
+    // The full name written with non-breaking spaces still counts against the abbreviation.
+    const fbb = extractLeadNames("Foo Bar Baz", "Foo\u00A0Bar\u00A0Baz (FBB) is a thing. Foo\u00A0Bar\u00A0Baz FBB.");
+    assert.strictEqual(fbb.noteTitle, "Foo Bar Baz");
   });
 
   it("does not end a list of names at the dot of a number", () => {
