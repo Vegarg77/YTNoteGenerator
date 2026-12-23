@@ -1025,6 +1025,12 @@ describe("a title the opening writes with accents", () => {
     // A look-alike further on is not the title, and its spelling is no alias.
     assert.deepStrictEqual(extractLeadNames("Para", "The state of Pará borders the Para, also known as Foo.").aliases, ["Foo"]);
     assert.deepStrictEqual(extractLeadNames("Para", "Pará, also known as Grão-Pará, is a state.").aliases, ["Pará", "Grão-Pará"]);
+    // Only where the name ends: "Dibbā Al-Hisn" is another place.
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā Al-Hisn is a town.").aliases, []);
+    // After an opening quote mark too.
+    assert.deepStrictEqual(extractLeadNames("Sao Paulo", '"São Paulo" is a city.').aliases, ["São Paulo"]);
+    // A decomposed page title is not its own alias.
+    assert.deepStrictEqual(extractLeadNames("Dibba\u0304", "Dibbā is a region.").aliases, []);
     // Not partway through a Hangul syllable.
     assert.deepStrictEqual(extractLeadNames("서", "선 서, also known as Seo, is a thing.").aliases, ["Seo"]);
   });
@@ -1070,6 +1076,12 @@ describe("a company's native name (DP World)", () => {
     // A label or a description in that script is not a name.
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]]: دبي"), ["Dubayy"]);
     assert.deepStrictEqual(nativeNames("{{lang|ar|دبي}}<br />دبي، الإمارات"), ["دبي"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|zh|Beijing}}<br />北京，北平"), ["Beijing"]);
+    // Plain names keep their own order ahead of the transliterations.
+    assert.deepStrictEqual(
+      nativeNames("{{transliteration|ar|A}} {{transliteration|ar|B}}<br />X1<br />دبي<br />دبي<br />قطر"),
+      ["دبي", "قطر", "A", "B"]
+    );
     // Markup and entities around the plain name are not Latin letters.
     assert.deepStrictEqual(nativeNames(`{{transliteration|ar|Mawani}}<br />موانئ&nbsp;دبي`), ["موانئ دبي", "Mawani"]);
   });
@@ -1088,5 +1100,6 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(read("BYD Auto 比亚迪汽车"), []);
     // In any infobox, not only a company's.
     assert.deepStrictEqual(readInfoboxAliases(`{{Infobox settlement\n| name = Tokyo<br />{{lang|ja|東京}}\n}}`).names, ["東京"]);
+    assert.deepStrictEqual(readInfoboxAliases("{{Infobox person\n| name = {{lang|ja|宮崎 駿}}\n| birth_date = 1941\n}}").names, ["宮崎 駿"]);
   });
 });
