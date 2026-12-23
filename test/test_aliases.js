@@ -995,3 +995,65 @@ describe("names that start with a number", () => {
     assert.deepStrictEqual(lead("9mm, 20mm, September 11 or May 68"), ["9mm", "20mm", "September 11", "May 68"]);
   });
 });
+
+describe("a title the opening writes with accents", () => {
+  // Dibba's opening, rebuilt from its shape (Wikipedia is not reachable from the test
+  // sandbox; scripts/check-aliases.js confirms it against the live page): the lead writes
+  // the title "Dibbā", with the Arabic name after a language label.
+  const DIBBA = "Dibbā (Arabic: دبا) is a coastal region at the northern tip of the eastern Arabian Peninsula on the Gulf of Oman.";
+
+  it("finds the title accents aside and keeps the accented spelling (Dibba)", () => {
+    assert.deepStrictEqual(extractLeadNames("Dibba", DIBBA), { noteTitle: "Dibba", aliases: ["Dibbā", "دبا"] });
+    // The same with the macron as a combining mark.
+    assert.deepStrictEqual(extractLeadNames("Dibba", DIBBA.replace("ā", "a\u0304")).aliases, ["Dibbā", "دبا"]);
+  });
+
+  it("takes the title's first place, not a later plain spelling", () => {
+    const lead = "Dibbā (Arabic: دبا) is a coastal region. Dibbā is also known as Dibba Bay.";
+    assert.deepStrictEqual(extractLeadNames("Dibba", lead).aliases, ["Dibbā", "Dibba Bay", "دبا"]);
+  });
+
+  it("reads a later sentence that writes the title with accents", () => {
+    assert.deepStrictEqual(extractLeadNames("Dibba", "It is a region. Dibbā is also called Daba.").aliases, ["Dibbā", "Daba"]);
+  });
+
+  it("adds no spelling with fewer accents, and none that only differs in case", () => {
+    assert.deepStrictEqual(extractLeadNames("Montréal", "Montreal is a city.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Montreal", "Montréal, also known as Mount Royal City, is a city.").aliases, ["Montréal", "Mount Royal City"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "The foo is a thing.").aliases, []);
+    // A Cyrillic letter keeps its mark: й is not и.
+    assert.deepStrictEqual(extractLeadNames("Хабаровск", "Хабаровск, also known as Khabarovsk, is a city.").aliases, ["Khabarovsk"]);
+  });
+});
+
+describe("a company's native name (DP World)", () => {
+  const A = "موانئ دبي العالمية";
+  const EXTRACT = "DP World is an Emirati multinational logistics company based in Dubai, United Arab Emirates.";
+  const aliasesFor = (field) => {
+    const wikitext = `{{Short description|Emirati logistics company}}\n{{Infobox company\n| name = DP World\n${field}\n| type = [[Public company|Public]]\n}}\n'''DP World''' is …`;
+    const infobox = readInfoboxAliases(wikitext, { business: true });
+    return extractLeadNames("DP World", EXTRACT, { extraNames: infobox.names, infoboxNames: infobox.nativeNames }).aliases;
+  };
+
+  it("adds the Arabic name from the infobox, however it is written", () => {
+    assert.deepStrictEqual(aliasesFor(`| native_name = ${A}\n| native_name_lang = ar`), [A]);
+    assert.deepStrictEqual(aliasesFor(`| native_name = {{lang|ar|${A}}}`), [A]);
+    assert.deepStrictEqual(aliasesFor(`| native_name = {{rtl-lang|ar|${A}}}`), [A]);
+  });
+
+  it("keeps a plain native name beside its transliteration template, first", () => {
+    assert.deepStrictEqual(nativeNames(`${A}<br />{{transliteration|ar|Mawāniʾ Dubay al-ʿĀlamiyya}}`), [A, "Mawāniʾ Dubay al-ʿĀlamiyya"]);
+    // Latin text beside a template is a label, not a name.
+    assert.deepStrictEqual(nativeNames("{{lang|fr|République française}} in French"), ["République française"]);
+    assert.deepStrictEqual(nativeNames("{{native name|nl|Nederland}} (Dutch)"), ["Nederland"]);
+  });
+
+  it("reads a native name the infobox puts in its name field", () => {
+    const read = (name) => readInfoboxAliases(`{{Infobox company\n| name = ${name}\n}}`, { business: true }).nativeNames;
+    assert.deepStrictEqual(read(`DP World<br />{{lang|ar|${A}}}`), [A]);
+    assert.deepStrictEqual(read(`DP World<br>${A}`), [A]);
+    assert.deepStrictEqual(read("DP World"), []);
+    // In any infobox, not only a company's.
+    assert.deepStrictEqual(readInfoboxAliases(`{{Infobox settlement\n| name = Tokyo<br />{{lang|ja|東京}}\n}}`).names, ["東京"]);
+  });
+});
