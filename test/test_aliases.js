@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 
-const { extractLeadNames, extractInfoboxNames, readInfoboxAliases, nativeNames, isAbbreviation, leadParagraph } = require("../lib/aliases");
+const { extractLeadNames, extractInfoboxNames, readInfoboxAliases, nativeNames, isAbbreviation, leadParagraph, leadBoldNames } = require("../lib/aliases");
 const { formatAliasLines } = require("../webapp/frontmatter");
 const wiki = require("../lib/wiki");
 
@@ -1128,5 +1128,95 @@ describe("a company's native name (DP World)", () => {
     // In any infobox, not only a company's.
     assert.deepStrictEqual(readInfoboxAliases(`{{Infobox settlement\n| name = Tokyo<br />{{lang|ja|東京}}\n}}`).names, ["東京"]);
     assert.deepStrictEqual(readInfoboxAliases("{{Infobox person\n| name = {{lang|ja|宮崎 駿}}\n| birth_date = 1941\n}}").names, ["宮崎 駿"]);
+  });
+});
+
+// The Volcanism article (Dec 2026): its other names are listed before "is" with nothing to
+// introduce them, each in bold. Wikipedia could not be fetched here, so the lead wikitext is
+// rebuilt from the article's shape: hatnotes, a picture, then the bolded opening sentence.
+const VOLCANISM_EXTRACT = [
+  "Volcanism, vulcanism, volcanicity, or volcanic activity is the phenomenon where solids, liquids, gases, and their mixtures erupt onto the surface of a solid-surface astronomical object such as a planet or a moon. It is caused by the presence of a heat source, usually internally generated, inside the body.",
+  "",
+  "== Causes ==",
+  "Volcanism on Earth happens at plate boundaries and hotspots."
+].join("\n");
+const VOLCANISM_WIKITEXT = [
+  "{{Short description|Phenomenon of eruption of molten rock onto the surface}}",
+  "{{Redirect|Vulcanism|the philosophy|Vulcan (Star Trek)#Philosophy}}",
+  "{{Use dmy dates|date=March 2023}}",
+  "[[File:Sarychev Peak eruption on 12 June 2009, oblique satellite view.jpg|thumb|upright=1.2|[[Sarychev Peak]] erupting, seen from the [[International Space Station]]]]",
+  "'''Volcanism''', '''vulcanism''', '''volcanicity''', or '''volcanic activity''' is the phenomenon where [[solid]]s, [[liquid]]s, [[gas]]es, and their mixtures [[Types of volcanic eruptions|erupt]] onto the surface of a solid-surface [[astronomical object]] such as a [[planet]] or a [[natural satellite|moon]].<ref>{{cite book |title=Volcanoes |last=Schmincke |first=Hans-Ulrich |year=2003}}</ref> It is caused by the presence of a heat source, usually internally generated, inside the body.",
+  "",
+  "== Causes =="
+].join("\n");
+
+describe("names listed before the verb, in bold (Volcanism)", () => {
+  const VOLCANISM_ALIASES = ["Vulcanism", "Volcanicity", "Volcanic activity"];
+
+  it("reads the bold names in the lead's opening paragraph, past hatnotes and a picture", () => {
+    assert.deepStrictEqual(leadBoldNames(VOLCANISM_WIKITEXT), ["Volcanism", "vulcanism", "volcanicity", "volcanic activity"]);
+    assert.deepStrictEqual(leadBoldNames("{{Infobox thing\n| name = '''Foo'''\n}}\n'''''Bar''''' is a film."), ["Bar"]);
+    assert.deepStrictEqual(leadBoldNames(""), []);
+  });
+
+  it("makes each bolded name before 'is' an alias", () => {
+    assert.deepStrictEqual(
+      extractLeadNames("Volcanism", VOLCANISM_EXTRACT, { boldNames: leadBoldNames(VOLCANISM_WIKITEXT) }),
+      { noteTitle: "Volcanism", aliases: VOLCANISM_ALIASES }
+    );
+  });
+
+  it("reads the names from the live query's lead wikitext", async () => {
+    const REAL_FETCH = global.fetch;
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => JSON.stringify({ query: { pages: [{
+        pageid: 6, ns: 0, title: "Volcanism", fullurl: "https://en.wikipedia.org/wiki/Volcanism", extract: VOLCANISM_EXTRACT,
+        revisions: [{ slots: { main: { content: VOLCANISM_WIKITEXT } } }]
+      }] } })
+    });
+    try {
+      const page = await wiki.getWikipediaPage("Volcanism");
+      assert.strictEqual(page.noteTitle, "Volcanism");
+      assert.deepStrictEqual(page.aliases, VOLCANISM_ALIASES);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("reads nothing from the list without the wikitext's bold", () => {
+    assert.deepStrictEqual(extractLeadNames("Volcanism", VOLCANISM_EXTRACT).aliases, []);
+  });
+
+  it("does not read an ordinary list of things before the verb", () => {
+    // Only the title is bold: the others are things, not names of it.
+    const lead = "Apples, pears, or plums are fruits often grown in orchards.";
+    assert.deepStrictEqual(extractLeadNames("Apples", lead, { boldNames: ["Apples"] }).aliases, []);
+    // Only the bolded names of a mixed list are kept.
+    assert.deepStrictEqual(
+      extractLeadNames("Foo", "Foo, bar, baz, or qux is a thing.", { boldNames: ["Foo", "bar", "qux"] }).aliases,
+      ["Bar", "Qux"]
+    );
+  });
+
+  it("does not read a list joined by 'and', or one that does not reach the verb", () => {
+    assert.deepStrictEqual(
+      extractLeadNames("Sun", "Sun, Moon, and stars are the bodies seen in the sky.", { boldNames: ["Sun", "Moon", "stars"] }).aliases,
+      []
+    );
+    assert.deepStrictEqual(
+      extractLeadNames("Foo", "Foo, bar, or baz. It is a thing.", { boldNames: ["Foo", "bar", "baz"] }).aliases,
+      []
+    );
+  });
+
+  it("keeps the names after a parenthesis after the title", () => {
+    const lead = "Volcanism (from Latin vulcanus), vulcanism, or volcanicity is the phenomenon where magma erupts.";
+    assert.deepStrictEqual(
+      extractLeadNames("Volcanism", lead, { boldNames: ["Volcanism", "vulcanism", "volcanicity"] }).aliases,
+      ["Vulcanism", "Volcanicity"]
+    );
   });
 });
