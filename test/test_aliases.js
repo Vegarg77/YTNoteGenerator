@@ -1018,7 +1018,15 @@ describe("a title the opening writes with accents", () => {
   });
 
   it("reads a later sentence that writes the title with accents", () => {
-    assert.deepStrictEqual(extractLeadNames("Dibba", "It is a region. Dibbā is also called Daba.").aliases, ["Dibbā", "Daba"]);
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā is a region. Dibbā is also called Daba.").aliases, ["Dibbā", "Daba"]);
+  });
+
+  it("takes accents aside only where the opening starts with the title", () => {
+    // A look-alike further on is not the title, and its spelling is no alias.
+    assert.deepStrictEqual(extractLeadNames("Para", "The state of Pará borders the Para, also known as Foo.").aliases, ["Foo"]);
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará, also known as Grão-Pará, is a state.").aliases, ["Pará", "Grão-Pará"]);
+    // Not partway through a Hangul syllable.
+    assert.deepStrictEqual(extractLeadNames("서", "선 서, also known as Seo, is a thing.").aliases, ["Seo"]);
   });
 
   it("adds no spelling with fewer accents, and none that only differs in case", () => {
@@ -1055,6 +1063,8 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(nativeNames("{{lang|zh-hans|北京}}<br />''Pinyin'': Běijīng, 北平"), ["北京"]);
     // A templated native name keeps its place before a plain second name.
     assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים", "القدس"]);
+    // Markup and entities around the plain name are not Latin letters.
+    assert.deepStrictEqual(nativeNames(`{{transliteration|ar|Mawani}}<br />موانئ&nbsp;دبي`), ["موانئ دبي", "Mawani"]);
   });
 
   it("keeps the company's own name in a name field that also holds its native name", () => {
