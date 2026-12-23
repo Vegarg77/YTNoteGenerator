@@ -1025,6 +1025,9 @@ describe("a title the opening writes with accents", () => {
     // A look-alike further on is not the title, and its spelling is no alias.
     assert.deepStrictEqual(extractLeadNames("Para", "The state of Pará borders the Para, also known as Foo.").aliases, ["Foo"]);
     assert.deepStrictEqual(extractLeadNames("Para", "Pará, also known as Grão-Pará, is a state.").aliases, ["Pará", "Grão-Pará"]);
+    // However the name ends: a space entity, "or", a dash.
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā&nbsp;(Arabic: دبا) is a coastal region.").aliases, ["Dibbā", "دبا"]);
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā or Daba is a coastal region.").aliases, ["Dibbā", "Daba"]);
     // Only where the name ends: "Dibbā Al-Hisn" is another place.
     assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā Al-Hisn is a town.").aliases, []);
     // After an opening quote mark too.
@@ -1071,8 +1074,12 @@ describe("a company's native name (DP World)", () => {
     // A reading or a romanisation beside the template is not a name.
     assert.deepStrictEqual(nativeNames("{{lang|ja|東京都}}（とうきょうと）"), ["東京都"]);
     assert.deepStrictEqual(nativeNames("{{lang|zh-hans|北京}}<br />''Pinyin'': Běijīng, 北平"), ["北京"]);
-    // A templated native name keeps its place before a plain second name.
-    assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים", "القدس"]);
+    // Beside a templated native name, plain text is a label or a joining word.
+    assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar|القدس}}<br />[[Arabic language|العربية]]"), ["القدس"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Arabic language|العربية]]"), ["Al-Quds"]);
+    // A direction mark written as an entity is not a Latin letter.
+    assert.deepStrictEqual(nativeNames(`${A}&rlm;<br />{{transliteration|ar|Mawani}}`), [A, "Mawani"]);
     // A label or a description in that script is not a name.
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]]: دبي"), ["Dubayy"]);
     assert.deepStrictEqual(nativeNames("{{lang|ar|دبي}}<br />دبي، الإمارات"), ["دبي"]);
