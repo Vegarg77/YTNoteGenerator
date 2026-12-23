@@ -1028,8 +1028,11 @@ describe("a title the opening writes with accents", () => {
     // However the name ends: a space entity, "or", a dash.
     assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā&nbsp;(Arabic: دبا) is a coastal region.").aliases, ["Dibbā", "دبا"]);
     assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā or Daba is a coastal region.").aliases, ["Dibbā", "Daba"]);
-    // Only where the name ends: "Dibbā Al-Hisn" is another place.
+    // Only where the name ends: "Dibbā Al-Hisn" is another place, and the title as
+    // written is looked for further on.
     assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā Al-Hisn is a town.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará Province was a state. Para, also known as Foo, is a river.").aliases, ["Foo"]);
+    assert.deepStrictEqual(extractLeadNames("Sao Tome", "São Tomé. It is a city.").aliases, ["São Tomé"]);
     // After an opening quote mark too.
     assert.deepStrictEqual(extractLeadNames("Sao Paulo", '"São Paulo" is a city.').aliases, ["São Paulo"]);
     // A decomposed page title is not its own alias.
