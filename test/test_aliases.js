@@ -1013,6 +1013,10 @@ describe("a title the opening writes with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Dibba", lead).aliases, ["Dibbā", "Dibba Bay", "دبا"]);
   });
 
+  it("counts the accented title against an abbreviation", () => {
+    assert.strictEqual(extractLeadNames("Dibba", "Dibbā (DBA) is a region. Dibbā and Dibbā, DBA.").noteTitle, "Dibba");
+  });
+
   it("reads a later sentence that writes the title with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Dibba", "It is a region. Dibbā is also called Daba.").aliases, ["Dibbā", "Daba"]);
   });
@@ -1046,6 +1050,16 @@ describe("a company's native name (DP World)", () => {
     // Latin text beside a template is a label, not a name.
     assert.deepStrictEqual(nativeNames("{{lang|fr|République française}} in French"), ["République française"]);
     assert.deepStrictEqual(nativeNames("{{native name|nl|Nederland}} (Dutch)"), ["Nederland"]);
+    // A reading or a romanisation beside the template is not a name.
+    assert.deepStrictEqual(nativeNames("{{lang|ja|東京都}}（とうきょうと）"), ["東京都"]);
+    assert.deepStrictEqual(nativeNames("{{lang|zh-hans|北京}}<br />''Pinyin'': Běijīng, 北平"), ["北京"]);
+    // A templated native name keeps its place before a plain second name.
+    assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים", "القدس"]);
+  });
+
+  it("keeps the company's own name in a name field that also holds its native name", () => {
+    const infobox = readInfoboxAliases(`{{Infobox company\n| name = Foo Holdings PLC<br />{{lang|ar|${A}}}\n}}`, { business: true });
+    assert.deepStrictEqual(infobox, { kind: "business", names: ["Foo Holdings PLC"], nativeNames: [A] });
   });
 
   it("reads a native name the infobox puts in its name field", () => {
