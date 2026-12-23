@@ -1013,6 +1013,13 @@ describe("a title the opening writes with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Dibba", lead).aliases, ["Dibbā", "Dibba Bay", "دبا"]);
   });
 
+  it("counts the title once when the opening writes it in lowercase", () => {
+    assert.deepStrictEqual(extractLeadNames("Graphics processing unit", "A graphics processing unit (GPU) is a chip. The GPU."), {
+      noteTitle: "GPU (Graphics processing unit)",
+      aliases: ["Graphics processing unit"]
+    });
+  });
+
   it("counts the accented title against an abbreviation", () => {
     assert.strictEqual(extractLeadNames("Dibba", "Dibbā (DBA) is a region. Dibbā and Dibbā, DBA.").noteTitle, "Dibba");
   });
@@ -1085,6 +1092,7 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(nativeNames("{{lang|ar|القدس}}<br />[[Arabic language|العربية]]"), ["القدس"]);
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Arabic language|العربية]]"), ["Al-Quds"]);
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Modern Standard Arabic|الفصحى]]"), ["Al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]] دبي"), ["Dubayy"]);
     // A direction mark written as an entity is not a Latin letter.
     assert.deepStrictEqual(nativeNames(`${A}&rlm;<br />{{transliteration|ar|Mawani}}`), [A, "Mawani"]);
     // A label or a description in that script is not a name.
