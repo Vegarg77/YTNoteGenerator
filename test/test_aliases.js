@@ -1033,6 +1033,10 @@ describe("a title the opening writes with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Montréal", "Montreal is a city.").aliases, []);
     assert.deepStrictEqual(extractLeadNames("Montreal", "Montréal, also known as Mount Royal City, is a city.").aliases, ["Montréal", "Mount Royal City"]);
     assert.deepStrictEqual(extractLeadNames("Foo", "The foo is a thing.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Cafe", "CAFÉ, also called Coffeehouse, is a place.").aliases, ["Coffeehouse"]);
+    assert.deepStrictEqual(extractLeadNames("Jalapeno", "The jalapeño is a pepper.").aliases, ["Jalapeño"]);
+    // The title is a whole word: "Stra" is not read in "Straße".
+    assert.deepStrictEqual(extractLeadNames("Stra", "Straße, also known as Road, is a word.").aliases, []);
     // A Cyrillic letter keeps its mark: й is not и.
     assert.deepStrictEqual(extractLeadNames("Хабаровск", "Хабаровск, also known as Khabarovsk, is a city.").aliases, ["Khabarovsk"]);
   });
@@ -1063,6 +1067,9 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(nativeNames("{{lang|zh-hans|北京}}<br />''Pinyin'': Běijīng, 北平"), ["北京"]);
     // A templated native name keeps its place before a plain second name.
     assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים", "القدس"]);
+    // A label or a description in that script is not a name.
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]]: دبي"), ["Dubayy"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar|دبي}}<br />دبي، الإمارات"), ["دبي"]);
     // Markup and entities around the plain name are not Latin letters.
     assert.deepStrictEqual(nativeNames(`{{transliteration|ar|Mawani}}<br />موانئ&nbsp;دبي`), ["موانئ دبي", "Mawani"]);
   });
@@ -1077,6 +1084,8 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(read(`DP World<br />{{lang|ar|${A}}}`), [A]);
     assert.deepStrictEqual(read(`DP World<br>${A}`), [A]);
     assert.deepStrictEqual(read("DP World"), []);
+    // A name mixing Latin and another script on one line is not read there.
+    assert.deepStrictEqual(read("BYD Auto 比亚迪汽车"), []);
     // In any infobox, not only a company's.
     assert.deepStrictEqual(readInfoboxAliases(`{{Infobox settlement\n| name = Tokyo<br />{{lang|ja|東京}}\n}}`).names, ["東京"]);
   });
