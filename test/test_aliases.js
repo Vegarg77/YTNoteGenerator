@@ -995,3 +995,138 @@ describe("names that start with a number", () => {
     assert.deepStrictEqual(lead("9mm, 20mm, September 11 or May 68"), ["9mm", "20mm", "September 11", "May 68"]);
   });
 });
+
+describe("a title the opening writes with accents", () => {
+  // Dibba's opening, rebuilt from its shape (Wikipedia is not reachable from the test
+  // sandbox; scripts/check-aliases.js confirms it against the live page): the lead writes
+  // the title "Dibbā", with the Arabic name after a language label.
+  const DIBBA = "Dibbā (Arabic: دبا) is a coastal region at the northern tip of the eastern Arabian Peninsula on the Gulf of Oman.";
+
+  it("finds the title accents aside and keeps the accented spelling (Dibba)", () => {
+    assert.deepStrictEqual(extractLeadNames("Dibba", DIBBA), { noteTitle: "Dibba", aliases: ["Dibbā", "دبا"] });
+    // The same with the macron as a combining mark.
+    assert.deepStrictEqual(extractLeadNames("Dibba", DIBBA.replace("ā", "a\u0304")).aliases, ["Dibbā", "دبا"]);
+  });
+
+  it("takes the title's first place, not a later plain spelling", () => {
+    const lead = "Dibbā (Arabic: دبا) is a coastal region. Dibbā is also known as Dibba Bay.";
+    assert.deepStrictEqual(extractLeadNames("Dibba", lead).aliases, ["Dibbā", "Dibba Bay", "دبا"]);
+  });
+
+  it("counts the title once when the opening writes it in lowercase", () => {
+    assert.deepStrictEqual(extractLeadNames("Graphics processing unit", "A graphics processing unit (GPU) is a chip. The GPU."), {
+      noteTitle: "GPU (Graphics processing unit)",
+      aliases: ["Graphics processing unit"]
+    });
+  });
+
+  it("counts the accented title against an abbreviation", () => {
+    assert.strictEqual(extractLeadNames("Dibba", "Dibbā (DBA) is a region. Dibbā and Dibbā, DBA.").noteTitle, "Dibba");
+  });
+
+  it("reads a later sentence that writes the title with accents", () => {
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā is a region. Dibbā is also called Daba.").aliases, ["Dibbā", "Daba"]);
+  });
+
+  it("takes accents aside only where the opening starts with the title", () => {
+    // A look-alike further on is not the title, and its spelling is no alias.
+    assert.deepStrictEqual(extractLeadNames("Para", "The state of Pará borders the Para, also known as Foo.").aliases, ["Foo"]);
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará, also known as Grão-Pará, is a state.").aliases, ["Pará", "Grão-Pará"]);
+    // However the name ends: a space entity, "or", a dash.
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā&nbsp;(Arabic: دبا) is a coastal region.").aliases, ["Dibbā", "دبا"]);
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā or Daba is a coastal region.").aliases, ["Dibbā", "Daba"]);
+    // Only where the name ends: "Dibbā Al-Hisn" is another place, and the title as
+    // written is looked for further on.
+    assert.deepStrictEqual(extractLeadNames("Dibba", "Dibbā Al-Hisn is a town.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará Province was a state. Para, also known as Foo, is a river.").aliases, ["Foo"]);
+    assert.deepStrictEqual(extractLeadNames("Sao Tome", "São Tomé. It is a city.").aliases, ["São Tomé"]);
+    // After an opening quote mark too.
+    assert.deepStrictEqual(extractLeadNames("Sao Paulo", '"São Paulo" is a city.').aliases, ["São Paulo"]);
+    // A decomposed page title is not its own alias.
+    assert.deepStrictEqual(extractLeadNames("Dibba\u0304", "Dibbā is a region.").aliases, []);
+    // Written as separate marks, too.
+    assert.deepStrictEqual(extractLeadNames("Para", "Para\u0301 Province was a state. Para, also known as Foo, is a river.").aliases, ["Foo"]);
+    assert.strictEqual(extractLeadNames("Dibba", "Dibba\u0304 (DBA) is a region. Dibba\u0304, DBA DBA.").noteTitle, "DBA (Dibba)");
+    // A title that starts with an article gets no alias without it.
+    assert.deepStrictEqual(extractLeadNames("A Coruna", "A Coruña is a city.").aliases, []);
+    // Two subjects, or a later look-alike, are not the title.
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará and Amapá are states of Brazil.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Para", "Para is a river in Brazil. The Pará is also known as Grão-Pará State.").aliases, []);
+    // Not partway through a Hangul syllable.
+    assert.deepStrictEqual(extractLeadNames("서", "선 서, also known as Seo, is a thing.").aliases, ["Seo"]);
+  });
+
+  it("adds no spelling with fewer accents, and none that only differs in case", () => {
+    assert.deepStrictEqual(extractLeadNames("Montréal", "Montreal is a city.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Montreal", "Montréal, also known as Mount Royal City, is a city.").aliases, ["Montréal", "Mount Royal City"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "The foo is a thing.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Cafe", "CAFÉ, also called Coffeehouse, is a place.").aliases, ["Coffeehouse"]);
+    assert.deepStrictEqual(extractLeadNames("Jalapeno", "The jalapeño is a pepper.").aliases, ["Jalapeño"]);
+    // The title is a whole word: "Stra" is not read in "Straße".
+    assert.deepStrictEqual(extractLeadNames("Stra", "Straße, also known as Road, is a word.").aliases, []);
+    // A Cyrillic letter keeps its mark: й is not и.
+    assert.deepStrictEqual(extractLeadNames("Хабаровск", "Хабаровск, also known as Khabarovsk, is a city.").aliases, ["Khabarovsk"]);
+  });
+});
+
+describe("a company's native name (DP World)", () => {
+  const A = "موانئ دبي العالمية";
+  const EXTRACT = "DP World is an Emirati multinational logistics company based in Dubai, United Arab Emirates.";
+  const aliasesFor = (field) => {
+    const wikitext = `{{Short description|Emirati logistics company}}\n{{Infobox company\n| name = DP World\n${field}\n| type = [[Public company|Public]]\n}}\n'''DP World''' is …`;
+    const infobox = readInfoboxAliases(wikitext, { business: true });
+    return extractLeadNames("DP World", EXTRACT, { extraNames: infobox.names, infoboxNames: infobox.nativeNames }).aliases;
+  };
+
+  it("adds the Arabic name from the infobox, however it is written", () => {
+    assert.deepStrictEqual(aliasesFor(`| native_name = ${A}\n| native_name_lang = ar`), [A]);
+    assert.deepStrictEqual(aliasesFor(`| native_name = {{lang|ar|${A}}}`), [A]);
+    assert.deepStrictEqual(aliasesFor(`| native_name = {{rtl-lang|ar|${A}}}`), [A]);
+  });
+
+  it("keeps a plain native name beside its transliteration template, first", () => {
+    assert.deepStrictEqual(nativeNames(`${A}<br />{{transliteration|ar|Mawāniʾ Dubay al-ʿĀlamiyya}}`), [A, "Mawāniʾ Dubay al-ʿĀlamiyya"]);
+    // Latin text beside a template is a label, not a name.
+    assert.deepStrictEqual(nativeNames("{{lang|fr|République française}} in French"), ["République française"]);
+    assert.deepStrictEqual(nativeNames("{{native name|nl|Nederland}} (Dutch)"), ["Nederland"]);
+    // A reading or a romanisation beside the template is not a name.
+    assert.deepStrictEqual(nativeNames("{{lang|ja|東京都}}（とうきょうと）"), ["東京都"]);
+    assert.deepStrictEqual(nativeNames("{{lang|zh-hans|北京}}<br />''Pinyin'': Běijīng, 北平"), ["北京"]);
+    // Beside a templated native name, plain text is a label or a joining word.
+    assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar|القدس}}<br />[[Arabic language|العربية]]"), ["القدس"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Arabic language|العربية]]"), ["Al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Modern Standard Arabic|الفصحى]]"), ["Al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]] دبي"), ["Dubayy"]);
+    // A direction mark written as an entity is not a Latin letter.
+    assert.deepStrictEqual(nativeNames(`${A}&rlm;<br />{{transliteration|ar|Mawani}}`), [A, "Mawani"]);
+    // A label or a description in that script is not a name.
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Dubayy}}<br />[[Arabic language|عربي]]: دبي"), ["Dubayy"]);
+    assert.deepStrictEqual(nativeNames("{{lang|ar|دبي}}<br />دبي، الإمارات"), ["دبي"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|zh|Beijing}}<br />北京，北平"), ["Beijing"]);
+    // Plain names keep their own order ahead of the transliterations.
+    assert.deepStrictEqual(
+      nativeNames("{{transliteration|ar|A}} {{transliteration|ar|B}}<br />X1<br />دبي<br />دبي<br />قطر"),
+      ["دبي", "قطر", "A", "B"]
+    );
+    // Markup and entities around the plain name are not Latin letters.
+    assert.deepStrictEqual(nativeNames(`{{transliteration|ar|Mawani}}<br />موانئ&nbsp;دبي`), ["موانئ دبي", "Mawani"]);
+  });
+
+  it("keeps the company's own name in a name field that also holds its native name", () => {
+    const infobox = readInfoboxAliases(`{{Infobox company\n| name = Foo Holdings PLC<br />{{lang|ar|${A}}}\n}}`, { business: true });
+    assert.deepStrictEqual(infobox, { kind: "business", names: ["Foo Holdings PLC"], nativeNames: [A] });
+  });
+
+  it("reads a native name the infobox puts in its name field", () => {
+    const read = (name) => readInfoboxAliases(`{{Infobox company\n| name = ${name}\n}}`, { business: true }).nativeNames;
+    assert.deepStrictEqual(read(`DP World<br />{{lang|ar|${A}}}`), [A]);
+    assert.deepStrictEqual(read(`DP World<br>${A}`), [A]);
+    assert.deepStrictEqual(read("DP World"), []);
+    // A name mixing Latin and another script on one line is not read there.
+    assert.deepStrictEqual(read("BYD Auto 比亚迪汽车"), []);
+    // In any infobox, not only a company's.
+    assert.deepStrictEqual(readInfoboxAliases(`{{Infobox settlement\n| name = Tokyo<br />{{lang|ja|東京}}\n}}`).names, ["東京"]);
+    assert.deepStrictEqual(readInfoboxAliases("{{Infobox person\n| name = {{lang|ja|宮崎 駿}}\n| birth_date = 1941\n}}").names, ["宮崎 駿"]);
+  });
+});
