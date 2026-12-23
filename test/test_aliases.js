@@ -1037,6 +1037,9 @@ describe("a title the opening writes with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Sao Paulo", '"São Paulo" is a city.').aliases, ["São Paulo"]);
     // A decomposed page title is not its own alias.
     assert.deepStrictEqual(extractLeadNames("Dibba\u0304", "Dibbā is a region.").aliases, []);
+    // Two subjects, or a later look-alike, are not the title.
+    assert.deepStrictEqual(extractLeadNames("Para", "Pará and Amapá are states of Brazil.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("Para", "Para is a river in Brazil. The Pará is also known as Grão-Pará State.").aliases, []);
     // Not partway through a Hangul syllable.
     assert.deepStrictEqual(extractLeadNames("서", "선 서, also known as Seo, is a thing.").aliases, ["Seo"]);
   });
@@ -1081,6 +1084,7 @@ describe("a company's native name (DP World)", () => {
     assert.deepStrictEqual(nativeNames("{{lang|he|ירושלים}} {{small|(Hebrew)}} القدس"), ["ירושלים"]);
     assert.deepStrictEqual(nativeNames("{{lang|ar|القدس}}<br />[[Arabic language|العربية]]"), ["القدس"]);
     assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Arabic language|العربية]]"), ["Al-Quds"]);
+    assert.deepStrictEqual(nativeNames("{{transliteration|ar|Al-Quds}}<br />[[Modern Standard Arabic|الفصحى]]"), ["Al-Quds"]);
     // A direction mark written as an entity is not a Latin letter.
     assert.deepStrictEqual(nativeNames(`${A}&rlm;<br />{{transliteration|ar|Mawani}}`), [A, "Mawani"]);
     // A label or a description in that script is not a name.
