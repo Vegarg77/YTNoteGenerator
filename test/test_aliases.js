@@ -1044,6 +1044,11 @@ describe("a title the opening writes with accents", () => {
     assert.deepStrictEqual(extractLeadNames("Sao Paulo", '"São Paulo" is a city.').aliases, ["São Paulo"]);
     // A decomposed page title is not its own alias.
     assert.deepStrictEqual(extractLeadNames("Dibba\u0304", "Dibbā is a region.").aliases, []);
+    // Written as separate marks, too.
+    assert.deepStrictEqual(extractLeadNames("Para", "Para\u0301 Province was a state. Para, also known as Foo, is a river.").aliases, ["Foo"]);
+    assert.strictEqual(extractLeadNames("Dibba", "Dibba\u0304 (DBA) is a region. Dibba\u0304, DBA DBA.").noteTitle, "DBA (Dibba)");
+    // A title that starts with an article gets no alias without it.
+    assert.deepStrictEqual(extractLeadNames("A Coruna", "A Coruña is a city.").aliases, []);
     // Two subjects, or a later look-alike, are not the title.
     assert.deepStrictEqual(extractLeadNames("Para", "Pará and Amapá are states of Brazil.").aliases, []);
     assert.deepStrictEqual(extractLeadNames("Para", "Para is a river in Brazil. The Pará is also known as Grão-Pará State.").aliases, []);
