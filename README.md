@@ -64,6 +64,13 @@ For each video, the app:
   .30 Russian Short" -> "7.62 Soviet", ".30 Russian Short"), including other names in the
   parenthesis after the title and a former name that follows a name in use. Bare numbers,
   dates and measurements ("1944", "the 1940s", "7.62 mm") are never aliases.
+- An article that opens with a full name and then says it is known as the title gets the
+  full name, infobox or not (`P. Buford Price`, "Paul Buford Price …, usually known as
+  P. Buford Price" -> "Paul Buford Price").
+- A person's note whose title starts with an initial also gets the name without it
+  ("Buford Price"), when at least two names are left (`J. R. R. Tolkien` gets no "Tolkien").
+- Why a name is used is left out of it (`South Pole`, "It is called the True South Pole to
+  distinguish from the south magnetic pole" -> "True South Pole").
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
