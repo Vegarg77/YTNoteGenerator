@@ -69,6 +69,8 @@ For each video, the app:
   P. Buford Price" -> "Paul Buford Price").
 - A person's note whose title starts with an initial also gets the name without it
   ("Buford Price"), when at least two names are left (`J. R. R. Tolkien` gets no "Tolkien").
+- A name with initials is kept whole ("known as J. D. Vance" -> "J. D. Vance",
+  "also known as E. coli" -> "E. coli"): the dot of an initial does not end it.
 - Why a name is used is left out of it (`South Pole`, "It is called the True South Pole to
   distinguish from the south magnetic pole" -> "True South Pole").
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your

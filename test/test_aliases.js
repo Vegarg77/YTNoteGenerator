@@ -1322,3 +1322,53 @@ describe("a person's name without its leading initial", () => {
     assert.deepStrictEqual(extractLeadNames("J. Foo Company", "John Foo Company, known as J. Foo Company, is a retailer.").aliases, ["John Foo Company"]);
   });
 });
+
+describe("names with initials", () => {
+  const names = (title, lead, options) => extractLeadNames(title, lead, options).aliases;
+  const later = (sentence) => names("Foo", `Foo is a thing. ${sentence}`);
+
+  it("keeps the name after 'known as' whole (JD Vance)", () => {
+    const vance = (written) =>
+      names("JD Vance", `James David Vance (born James Donald Bowman; August 2, 1984), known as ${written}, is an American politician.`, { kind: "person" });
+    assert.deepStrictEqual(vance("J. D. Vance"), ["James David Vance", "James Donald Bowman", "J. D. Vance"]);
+    assert.deepStrictEqual(vance("J.D. Vance"), ["James David Vance", "James Donald Bowman", "J.D. Vance"]);
+    assert.deepStrictEqual(vance("J. D. Vance or Jay Dee"), ["James David Vance", "James Donald Bowman", "J. D. Vance", "Jay Dee"]);
+    // The article's own opening has no such phrase; its aliases stay as they are.
+    assert.deepStrictEqual(names("JD Vance", VANCE_EXTRACT, { kind: "person" }), ["James David Vance", "James Donald Bowman"]);
+  });
+
+  it("reads initials anywhere in a name, and the names after it", () => {
+    assert.deepStrictEqual(names("Foo", "Foo, also known as J. A. Bar, Baz Q. Qux, or J.-P. Quux, was a writer."), ["J. A. Bar", "Baz Q. Qux", "J.-P. Quux"]);
+    assert.deepStrictEqual(names("Foo", "Foo, also known as J. van der Bar, was a writer."), ["J. van der Bar"]);
+  });
+
+  it("keeps species names and dotted abbreviations whole", () => {
+    assert.deepStrictEqual(names("Escherichia coli", "Escherichia coli, also known as E. coli, is a bacterium."), ["E. coli"]);
+    assert.deepStrictEqual(names("Foo", "Foo, also known as U.S. Foo or the Bar, is a thing."), ["U.S. Foo", "Bar"]);
+    assert.deepStrictEqual(names("Foo", "Foo, also called the U.S., is a thing."), ["U.S."]);
+  });
+
+  it("keeps them in a later sentence", () => {
+    assert.deepStrictEqual(later("It is also known as J. Crew."), ["J. Crew"]);
+    assert.deepStrictEqual(later("It is also known as J. R. R. Bar, J. Crew or Baz. It is big."), ["J. R. R. Bar", "J. Crew", "Baz"]);
+    assert.deepStrictEqual(later("It is also known as the John F. Kennedy Center. It is big."), ["John F. Kennedy Center"]);
+  });
+
+  it("keeps a real one-letter name, and does not read on into the next sentence", () => {
+    assert.deepStrictEqual(names("Twitter", "Twitter, also known as X, is a service."), ["X"]);
+    assert.deepStrictEqual(later("It is also known as X. In 2023, the company changed."), ["X"]);
+    assert.deepStrictEqual(later("It is also known as X. Elon Musk bought it."), ["X"]);
+    assert.deepStrictEqual(later("It is also known as X. Users are many."), ["X"]);
+    assert.deepStrictEqual(names("Foo Bar", "Foo Bar (born May 1, 1950) is a singer. Foo Bar is also known as X. Fans are many."), ["X"]);
+    assert.deepStrictEqual(later("It is also called vitamin C. It is good."), ["Vitamin C"]);
+    assert.deepStrictEqual(later("It is also called vitamin C. Humans, apes, or monkeys cannot make it."), ["Vitamin C"]);
+    assert.deepStrictEqual(names("Malcolm Little", "Malcolm Little (born May 19, 1925), also known as Malcolm X. He was a minister."), ["Malcolm X"]);
+  });
+
+  it("stays fast on a long run of capitals", () => {
+    const started = Date.now();
+    later(`It is also known as X. ${"A".repeat(5000)}! ${"A-".repeat(5000)}!`);
+    later(`It is also known as X. ${"A. ".repeat(3000)}!`);
+    assert.ok(Date.now() - started < 1000);
+  });
+});
