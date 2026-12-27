@@ -1256,3 +1256,69 @@ describe("a name followed by why it is used", () => {
     assert.deepStrictEqual(later("It is also called Learning To Distinguish Birds."), ["Learning To Distinguish Birds"]);
   });
 });
+
+describe("a full name before 'known as' the title", () => {
+  // The article's opening words as served in September 2026. It has no infobox.
+  const PRICE_EXTRACT =
+    "Paul Buford Price (1932 – 2021), usually known as P. Buford Price, was a professor in the graduate school at the University of California, Berkeley.";
+
+  it("adds Paul Buford Price and Buford Price to P. Buford Price without an infobox", () => {
+    assert.deepStrictEqual(extractLeadNames("P. Buford Price", PRICE_EXTRACT), {
+      noteTitle: "P. Buford Price",
+      aliases: ["Paul Buford Price", "Buford Price"]
+    });
+  });
+
+  it("gives the same with a person infobox, and no stray initial", () => {
+    assert.deepStrictEqual(extractLeadNames("P. Buford Price", PRICE_EXTRACT, { kind: "person" }).aliases, ["Paul Buford Price", "Buford Price"]);
+  });
+
+  it("keeps the names after the title, and reads other wordings", () => {
+    const names = (title, lead) => extractLeadNames(title, lead).aliases;
+    assert.deepStrictEqual(names("Al Foo", "Albert Foo, better known as Al Foo or Ally Foo, was a singer."), ["Albert Foo", "Ally Foo"]);
+    assert.deepStrictEqual(names("Al Foo", "Albert Foo (born Albert Bar; 1 May 1950), known professionally as Al Foo, is a singer."), ["Albert Foo"]);
+    assert.deepStrictEqual(names("Al Foo", "Albert Foo, also called \"Al Foo\", is a singer."), ["Albert Foo"]);
+  });
+
+  it("does not read a description or a longer name as one", () => {
+    const names = (title, lead) => extractLeadNames(title, lead).aliases;
+    assert.deepStrictEqual(names("Foo", "The study of tides, commonly known as Foo, is a science."), []);
+    assert.deepStrictEqual(names("Foo", "In Kentucky, Big Bar is known as Foo to locals."), []);
+    assert.deepStrictEqual(names("Al Foo", "Albert Foo Bar, known as Al Foo Junior, was a singer."), []);
+  });
+});
+
+describe("a person's name without its leading initial", () => {
+  const person = (title, lead) => extractLeadNames(title, lead, { kind: "person" }).aliases;
+
+  it("drops the initial when two names are left", () => {
+    assert.deepStrictEqual(
+      person("J. Robert Oppenheimer", "J. Robert Oppenheimer (born Julius Robert Oppenheimer; April 22, 1904 – February 18, 1967) was a physicist."),
+      ["Robert Oppenheimer", "Julius Robert Oppenheimer"]
+    );
+    assert.deepStrictEqual(person("F. Scott Fitzgerald", "Francis Scott Key Fitzgerald (September 24, 1896 – December 21, 1940) was a novelist."),
+      ["Francis Scott Key Fitzgerald", "Scott Fitzgerald"]);
+  });
+
+  it("never leaves a bare surname", () => {
+    assert.deepStrictEqual(person("J. R. R. Tolkien", "John Ronald Reuel Tolkien (3 January 1892 – 2 September 1973) was a writer."), ["John Ronald Reuel Tolkien"]);
+    assert.deepStrictEqual(person("J.R.R. Tolkien", "John Ronald Reuel Tolkien was a writer."), ["John Ronald Reuel Tolkien"]);
+    assert.deepStrictEqual(person("W. E. B. Du Bois", "William Edward Burghardt Du Bois was a sociologist."), ["William Edward Burghardt Du Bois"]);
+    assert.deepStrictEqual(person("J. Smith Jr.", "John Smith Jr. was a writer."), ["John Smith Jr."]);
+  });
+
+  it("leaves a middle initial alone", () => {
+    assert.deepStrictEqual(person("John F. Kennedy", "John Fitzgerald Kennedy was a president."), ["John Fitzgerald Kennedy"]);
+  });
+
+  it("knows a person without an infobox by life dates", () => {
+    assert.deepStrictEqual(extractLeadNames("J. Edgar Foo", "J. Edgar Foo (born May 1, 1950) is a chemist.").aliases, ["Edgar Foo"]);
+    assert.deepStrictEqual(extractLeadNames("J. Edgar Foo", "J. Edgar Foo (1 May 1890 – 3 June 1950) was a chemist.").aliases, ["Edgar Foo"]);
+  });
+
+  it("keeps the initial of anything that is not a person", () => {
+    assert.deepStrictEqual(extractLeadNames("J. Paul Getty Museum", "The J. Paul Getty Museum, commonly referred to as the Getty, is an art museum.").aliases, ["Getty"]);
+    assert.deepStrictEqual(extractLeadNames("J. Crew Group", "J. Crew Group (1947 – 2020) is a retailer.").aliases, []);
+    assert.deepStrictEqual(extractLeadNames("J. Foo Company", "John Foo Company, known as J. Foo Company, is a retailer.").aliases, ["John Foo Company"]);
+  });
+});
