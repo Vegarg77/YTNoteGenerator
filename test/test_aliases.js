@@ -1220,3 +1220,39 @@ describe("names listed before the verb, in bold (Volcanism)", () => {
     );
   });
 });
+
+describe("a name followed by why it is used", () => {
+  // The article's opening paragraph as served on 2026-12-14.
+  const SOUTH_POLE_EXTRACT =
+    "The South Pole, also known as the Geographic South Pole or Terrestrial South Pole, is the point in the Southern Hemisphere where the Earth's axis of rotation meets its surface. It is called the True South Pole to distinguish from the south magnetic pole.";
+  const later = (sentence) => extractLeadNames("Foo", `Foo is a thing. ${sentence}`).aliases;
+
+  it("reads True South Pole from South Pole's second sentence", () => {
+    assert.deepStrictEqual(extractLeadNames("South Pole", SOUTH_POLE_EXTRACT), {
+      noteTitle: "South Pole",
+      aliases: ["Geographic South Pole", "Terrestrial South Pole", "True South Pole"]
+    });
+  });
+
+  it("drops the reason in its other wordings", () => {
+    assert.deepStrictEqual(later("It is also called Bar to distinguish it from Baz."), ["Bar"]);
+    assert.deepStrictEqual(later("It is also called Bar, in order to better differentiate it from Baz."), ["Bar"]);
+    assert.deepStrictEqual(later("It is sometimes called Bar or Qux to avoid confusion with Baz."), ["Bar", "Qux"]);
+    assert.deepStrictEqual(later("It is also known as Bar, as opposed to Baz."), ["Bar"]);
+  });
+
+  it("does not read the other thing's names", () => {
+    assert.deepStrictEqual(later("It is also called Bar to distinguish it from Baz, Qux, or Quux."), ["Bar"]);
+  });
+
+  it("applies to the opening sentence and the parenthesis too", () => {
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo, also known as Bar to distinguish it from Baz, is a thing.").aliases, ["Bar"]);
+    assert.deepStrictEqual(extractLeadNames("Foo", "Foo (also called Bar to distinguish it from Baz) is a thing.").aliases, ["Bar"]);
+  });
+
+  it("still leaves out a description, and keeps a name with 'to' in it", () => {
+    assert.deepStrictEqual(later("It is called a pole to distinguish it from a point."), []);
+    assert.deepStrictEqual(later("It is also called Road to Nowhere."), ["Road to Nowhere"]);
+    assert.deepStrictEqual(later("It is also called Learning To Distinguish Birds."), ["Learning To Distinguish Birds"]);
+  });
+});

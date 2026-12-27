@@ -64,6 +64,8 @@ For each video, the app:
   .30 Russian Short" -> "7.62 Soviet", ".30 Russian Short"), including other names in the
   parenthesis after the title and a former name that follows a name in use. Bare numbers,
   dates and measurements ("1944", "the 1940s", "7.62 mm") are never aliases.
+- Why a name is used is left out of it (`South Pole`, "It is called the True South Pole to
+  distinguish from the south magnetic pole" -> "True South Pole").
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
