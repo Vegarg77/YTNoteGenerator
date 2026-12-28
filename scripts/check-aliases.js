@@ -4,11 +4,11 @@
 //   node scripts/check-aliases.js Netherlands [more titles…]
 //   docker exec <container> node scripts/check-aliases.js Netherlands
 //
-// For each title it prints the infobox kind and names that lib/aliases.js reads, the raw
-// name lines of the infobox, and the aliases a note would get. Useful when a note misses
+// For each title it prints the infobox kind and names and the footnote names that
+// lib/aliases.js reads, the raw name lines of the infobox, and the aliases a note would get. Useful when a note misses
 // a name: the raw lines show how the real page writes it.
 const { fetchJson } = require("../lib/http");
-const { readInfoboxAliases } = require("../lib/aliases");
+const { leadFootnoteNames, readInfoboxAliases } = require("../lib/aliases");
 const { getWikipediaPage } = require("../lib/wiki");
 
 const API = "https://en.wikipedia.org/w/api.php";
@@ -34,6 +34,7 @@ async function check(title) {
   const infobox = readInfoboxAliases(wikitext);
   console.log(`infobox kind: ${infobox.kind || "(none)"}`);
   console.log(`infobox names: ${JSON.stringify(infobox.names)}`);
+  console.log(`footnote names: ${JSON.stringify(leadFootnoteNames(wikitext))}`);
   const lines = wikitext.split("\n").filter((line) => NAME_FIELD_RE.test(line));
   console.log("raw name lines:");
   for (const line of lines) console.log(`  ${line.length > 400 ? `${line.slice(0, 400)}…` : line}`);

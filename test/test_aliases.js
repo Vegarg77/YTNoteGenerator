@@ -1,7 +1,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 
-const { extractLeadNames, extractInfoboxNames, readInfoboxAliases, nativeNames, isAbbreviation, leadParagraph, leadBoldNames } = require("../lib/aliases");
+const { extractLeadNames, extractInfoboxNames, readInfoboxAliases, nativeNames, isAbbreviation, leadParagraph, leadBoldNames, leadFootnoteNames } = require("../lib/aliases");
 const { formatAliasLines } = require("../webapp/frontmatter");
 const wiki = require("../lib/wiki");
 
@@ -1370,5 +1370,67 @@ describe("names with initials", () => {
     later(`It is also known as X. ${"A".repeat(5000)}! ${"A-".repeat(5000)}!`);
     later(`It is also known as X. ${"A. ".repeat(3000)}!`);
     assert.ok(Date.now() - started < 1000);
+  });
+});
+
+// The wordings below are copied from live articles' lead wikitext (2026-12-28), shortened,
+// except where the subject is Foo.
+describe("aliases — native names in a footnote on the opening name", () => {
+  const cases = [
+    ["linked labels with plain names", "'''Johny Srouji'''{{efn|[[Arabic]]: جوني سروجي; [[Hebrew]]: ג'וני סרוג'י; {{IPAc-en|s|ɝː|ˈ|uː|dʒ|iː}} {{respell|sir|oo|jee}}}} (born 1964) is an engineer.", ["جوني سروجي", "ג'וני סרוג'י"]],
+    ["{{langx}} with a transliteration", "'''Mary'''{{efn|{{langx|he|מִרְיָם|translit=Mīryām}}; {{langx|syc|ܡܪܝܡ|translit=Maryam}}}} was", ["מִרְיָם", "ܡܪܝܡ"]],
+    ["a line break between names", "The '''prime minister of Israel'''{{efn|{{langx|he|רֹאשׁ הַמֶּמְשָׁלָה|Rosh HaMemshala|Head of the Government|engvar=gb}}<br>{{langx|ar|رئيس الحكومة}}}} is", ["רֹאשׁ הַמֶּמְשָׁלָה", "رئيس الحكومة"]],
+    ["a footnote all in brackets", "The '''Knesset'''{{efn|({{langx|he|הַכְּנֶסֶת|translit=HaKneset}} {{IPA|he|haˈkneset||knesset.ogg}}, {{lit|gathering}}; {{langx|ar|الكنيست}})}} is", ["הַכְּנֶסֶת", "الكنيست"]],
+    ["a font template inside {{langx}}", "'''Muhammad Ali Jinnah'''{{efn|{{langx|ur|{{Nastaliq|محمد علی جناح}}}}; {{IPA|ur|mʊɦəmːəd|}}}} (born) was", ["محمد علی جناح"]],
+    ["a font template after a label", "'''Imran Ahmed Khan Niazi'''{{efn|[[Urdu]]: {{nq|عمران احمد خان نیازی}}, {{IPA|ur|ɪmˈɾaːn|pron|small=no}}}} is", ["عمران احمد خان نیازی"]],
+    ["{{multiref}}", "'''Ali Hosseini Khamenei'''{{efn|{{multiref |{{langx|pes|{{unq|علی حسینی خامنه‌ای}}|'Ali Hoseyni}}, {{IPA|pes|ʔæˈliː}} |{{langx|az|Əli}}}}}} was", ["علی حسینی خامنه‌ای"]],
+    ["a romanisation in brackets", "'''Abdulaziz Al Saud'''{{efn|[[Arabic]]: عَبْدُ الْعَزِيزِ آلِ سُعُود (romanized: ʿAbd al-ʿAzīz Āl Saʿūd)}} (1875) was", ["عَبْدُ الْعَزِيزِ آلِ سُعُود"]],
+    ["{{lang-zh}} and a birth name's own footnote", "'''Bruce Lee'''{{efn|{{lang-zh|t=李小龍}}}} (born '''Lee Jun-fan''';{{efn|{{lang-zh|t=李振藩|link=no}}}} 1940) was", ["李小龍", "李振藩"]],
+    ["two scripts in one template", "'''Montenegro'''{{efn|{{lang-cnr-Latn-Cyrl|Crna Gora|Црна Гора|separator=\" / \"}}}} is", ["Црна Гора"]],
+    ["a link inside the name", "The '''Biblical Magi'''{{efn|{{langx|grc-x-koine|[[wikt:μάγος#Noun|μάγοι]]|mágoi}}; from [[Middle Persian]] {{lang|pal|𐬨}}}} are", ["μάγοι"]],
+    ["a bare {{lang}} with its reading and meaning", "the '''fall of al-Andalus'''{{efn|{{lang|ar|سقوط الأندلس}} ''suqūṭ al-Andalus'' 'the fall of [[al-Andalus]]'.<ref>{{cite book|title=كتاب}}</ref>}} was", ["سقوط الأندلس"]],
+    ["a grouped <ref>", "'''Seif el-Din el-Zoubi'''<ref group=\"note\">{{langx|ar|سيف الدين الزعبي}}, {{langx|he|סַיִף אֵל־דִּין}}; name</ref> (1913) was", ["سيف الدين الزعبي", "סַיִף אֵל־דִּין"]],
+    ["{{refn}}, {{NoteTag}} and {{#tag:ref}}", "'''Foo'''{{refn|group=nb|Arabic: فو}}{{NoteTag|1={{langx|he|פו}}}}{{#tag:ref|{{langx|el|φου}}|group=nb}} is", ["فو", "פו", "φου"]],
+    ["a footnote after the parenthesis", "'''Foo''' (born 1964){{efn-ua|{{langx|ar|فو}}}} is", ["فو"]],
+    ["direction marks and joiners as entities", "'''Foo'''{{efn|Persian: جلال&zwnj;الدین&rlm;; Hebrew: ג. פו}} is", ["جلال\u200Cالدین", "ג. פו"]]
+  ];
+  for (const [what, wikitext, expected] of cases) {
+    it(`reads ${what}`, () => {
+      assert.deepStrictEqual(leadFootnoteNames(wikitext), expected);
+    });
+  }
+
+  const none = [
+    ["an etymology", "referred to as '''[[Afghan (ethnonym)|Afghans]]'''{{efn|From {{langx|fa|افغان}} ({{Transliteration|fa|Afğân}}) or {{langx|xbc|αβγανο}}}} are"],
+    ["a name in Latin letters", "'''Denmark'''{{efn|{{langx|da|Danmark}}, {{IPA|da|ˈtænmɑk|pron}}}} is"],
+    ["prose about a word", "'''Foo'''{{efn|{{lang|ar|فو}} means \"mouth\"}} is"],
+    ["prose that mentions a word", "'''Foo'''{{efn|The Greek word {{lang|el|φου}}, {{lang|el|φους}}}} is"],
+    ["Greek letters in a pronunciation", "'''Foo'''{{efn|{{IPA|el|θ}}}} is"],
+    ["a source", "'''Foo'''<ref>{{cite web|title=فو}}</ref><ref>Arabic: فو</ref>{{refn|{{cite web|title=فو}}}} is"],
+    ["another place named after the verb", "'''Foo''' is a town in '''Bar'''{{efn|{{langx|ar|بار}}}}."],
+    ["a footnote inside the parenthesis", "'''Foo''' (born in Haifa{{efn|{{langx|ar|حيفا}}}}) is"],
+    ["a footnote in the infobox", "{{Infobox person|name=Foo{{efn|{{langx|ar|فو}}}}}}\n'''Foo''' is"],
+    ["a footnote defined elsewhere, or never closed", "'''Foo'''{{efn|name=n}}{{efn|{{langx|ar|فو}} is"]
+  ];
+  for (const [what, wikitext] of none) {
+    it(`does not read ${what}`, () => {
+      assert.deepStrictEqual(leadFootnoteNames(wikitext), []);
+    });
+  }
+
+  it("stops at prose, keeping the names before it", () => {
+    assert.deepStrictEqual(
+      leadFootnoteNames("'''Jesus'''{{efn|{{langx|grc|Ἰησοῦς}}, romanized: {{transliteration|grc|Iēsoús}}, likely from {{langx|he|יֵשׁוּעַ|Yēšūaʿ}} or {{langx|arc|ישוע}}}} was"),
+      ["Ἰησοῦς"]
+    );
+  });
+
+  it("reads an infobox name inside templates that only set its look", () => {
+    assert.deepStrictEqual(nativeNames("{{nobold|{{small|جوني سروجي}}}}"), ["جوني سروجي"]);
+    assert.deepStrictEqual(nativeNames("{{nq|عمران خان}}"), ["عمران خان"]);
+    // Beside a name already found it is a label, and Latin small print never is a name.
+    assert.deepStrictEqual(nativeNames("{{lang|ar|فو}}<br>{{small|عربي}}"), ["فو"]);
+    assert.deepStrictEqual(nativeNames("{{small|(Dutch)}}"), []);
+    assert.deepStrictEqual(nativeNames("{{IPA|el|θ}}"), []);
   });
 });

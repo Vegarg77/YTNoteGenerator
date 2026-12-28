@@ -57,6 +57,9 @@ For each video, the app:
   "República de Chile"; `Netherlands` -> "Nederland"). Any other article whose infobox
   shows a native-language name under its title gets it too, in its own script, with a
   transliteration when the infobox gives one (`Moses` -> "מֹשֶׁה", `Munich` -> "München").
+- A name in its own script in a footnote on the opening sentence's bold name counts too
+  (`Johny Srouji` -> "جوني سروجي", "ג'וני סרוג'י"). Pronunciations, romanisations, sources
+  and prose in the footnote are not read as names.
 - Names joined by a slash become separate aliases (`Larsa`, "also referred to as
   Larancha/Laranchia by Berossos" -> "Larancha", "Laranchia"); dates like 2001/02 and
   pairs like AC/DC stay whole.

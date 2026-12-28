@@ -625,3 +625,52 @@ describe("getWikipediaPage business infobox names", () => {
     }
   });
 });
+
+describe("wiki — native names in a lead footnote", () => {
+  // The live article's own answer to the query (2026-12-28), intro only.
+  const extract = "Johny Srouji (born 1964) is an Israeli engineer and business executive who has been the chief hardware officer of Apple since April 2026. He was the company's senior vice president of hardware technologies from 2015 to 2026.\n\n";
+  const wikitext = [
+    "{{short description|Israeli business executive}}",
+    "{{Infobox person",
+    "| name = Johny Srouji",
+    "| native_name = {{nobold|{{small|جوني سروجي}}}}",
+    "| native_name_lang = ar",
+    "| birth_date = {{birth year and age|1964}}",
+    "| birth_place = [[Haifa]], Israel<ref name=Israelnationalnews>{{Cite web|url=http://www.israelnationalnews.com/News/News.aspx/191846/|title=Apple's CEO Visits with Reuven Rivlin|website=israelnationalnews.com|date=25 February 2015 | quote = \"Johny Srouji, Vice President for Hardware Technology at Apple, born in Haifa\"|access-date=2017-12-01}}</ref>",
+    "| death_date = ",
+    "| death_place = ",
+    "| education = [[Israel Institute of Technology]] ([[Bachelor of Science|BS]], [[Master of Science|MS]])",
+    "}}",
+    "'''Johny Srouji'''{{efn|[[Arabic]]: جوني سروجي; [[Hebrew]]: ג'וני סרוג'י; {{IPAc-en|s|ɝː|ˈ|uː|dʒ|iː}} {{respell|sir|oo|jee}}}} (born 1964) is an Israeli engineer and business executive who has been the chief hardware officer of [[Apple Inc.|Apple]] since April 2026. He was the company's senior vice president of hardware technologies from 2015 to 2026."
+  ].join("\n");
+
+  it("gives Johny Srouji his Arabic and Hebrew names", async () => {
+    const calls = stubFetch([{ query: { pages: [{
+      pageid: 51181887,
+      title: "Johny Srouji",
+      extract,
+      revisions: [{ slots: { main: { content: wikitext } } }]
+    }] } }]);
+    try {
+      const page = await wiki.getWikipediaPage("Johny Srouji");
+      assert.strictEqual(page.noteTitle, "Johny Srouji");
+      assert.deepStrictEqual(page.aliases, ["جوني سروجي", "ג'וני סרוג'י"]);
+      assert.strictEqual(calls.length, 1);
+    } finally {
+      global.fetch = REAL_FETCH;
+    }
+  });
+
+  it("gives them without the infobox too, and for a business note", async () => {
+    const lead = wikitext.slice(wikitext.indexOf("'''"));
+    for (const options of [{}, { business: true }]) {
+      stubFetch([{ query: { pages: [{ title: "Johny Srouji", extract, revisions: [{ slots: { main: { content: lead } } }] }] } }]);
+      try {
+        const page = await wiki.getWikipediaPage("Johny Srouji", undefined, undefined, options);
+        assert.deepStrictEqual(page.aliases, ["جوني سروجي", "ג'וני סרוג'י"]);
+      } finally {
+        global.fetch = REAL_FETCH;
+      }
+    }
+  });
+});
