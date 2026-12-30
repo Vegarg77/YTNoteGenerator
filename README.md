@@ -92,16 +92,18 @@ For each video, the app:
 Lists the proper nouns in your unsorted video notes that have no note yet, next to the
 summary they came from, so they can be generated together.
 
-1. **Scan** the notes that haven't been scanned: 10, 50 or all. Each takes one short AI call
-   over its whole summary. New videos need no scan, because the tagging call lists their
+1. **Scan** the notes that haven't been scanned: the next 10, the next 50 or all, A to Z by
+   file name. Each takes one short AI call over its whole summary. New videos need no scan, because the tagging call lists their
    names too. A scan can be stopped and picked up again.
-2. **Read** one summary at a time, oldest first. Each candidate shows its Wikipedia article
+2. **Read** one summary at a time, A to Z. Each candidate shows its Wikipedia article
    (description and opening lines) and a suggested type, term or business. Uncheck what you
    don't want, then **Pick … & next note**. A sure match starts checked. Three kinds start
    unchecked: a search guess, a name another of your notes goes by, and a term you unchecked
    in an earlier note.
 3. **Generate** everything you picked at once. Terms that fail stay on the list.
 
+- A to Z is the order of Obsidian's file list ("File name (A to Z)"): numbers sort by value,
+  and case doesn't count. You can work through the folder and the finder side by side.
 - Unsorted is the **Video Notes Path** itself, not its subfolders. Once a note is moved out
   it leaves the finder; its picked terms stay on the list.
 - Nothing is generated from a note you haven't gone through, and the finder never edits,
