@@ -561,13 +561,13 @@ async function findExistingForJob({ entry, source, claims, panel, signal }) {
   }
 }
 
-async function saveNoteToServer({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate }) {
+async function saveNoteToServer({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate, names }) {
   const resp = await fetch("/api/save-note", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate })
+    body: JSON.stringify({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate, names })
   });
 
   if (!resp.ok) {
@@ -744,6 +744,7 @@ function describeTagOutcome(noteTags, pool) {
 // Reply parsing, pool enforcement, the per-note cap and the inline-'#' escape live in
 // webapp/tagging.js (loaded first, shared with the Node tests).
 const { MAX_NOTE_TAGS, validateTagSelection, formatTagDefinitions, escapeInlineTags } = window.YTNGTagging;
+const { NAME_RULES, splitTagReply } = window.YTNGTerms;
 
 // Note-kind labels for the tag picker. Video keeps its original wording; the Wikipedia
 // flows describe the note without a channel. Dictionary/business notes carry no
@@ -769,8 +770,15 @@ const TAG_KIND_PROMPTS = {
 
 // Pick applicable tags for a note from the fixed pool. Empty array is a valid,
 // expected outcome (no forced matches). Any failure degrades to no tags.
-async function selectNoteTags({ apiKey, model, title, channel, summary, pool, signal, kind = "video" }) {
-  if (!pool || pool.length === 0) return [];
+async function selectNoteTags(options) {
+  return (await selectTagsAndNames({ ...options, withNames: false })).tags;
+}
+
+// The tag call. With `withNames` (new video notes) the same reply also lists the summary's
+// proper nouns for the term finder, which saves a second call. → { tags, names }: names is
+// null when there are none to keep, and the finder can then scan the note later.
+async function selectTagsAndNames({ apiKey, model, title, channel, summary, pool, signal, kind = "video", withNames = true }) {
+  if (!pool || pool.length === 0) return { tags: [], names: null };
   const prompt = TAG_KIND_PROMPTS[kind] || TAG_KIND_PROMPTS.video;
   const definitions = formatTagDefinitions(tagDefinitions, pool);
   const messages = [
@@ -784,12 +792,25 @@ async function selectNoteTags({ apiKey, model, title, channel, summary, pool, si
         `its main subjects, not things it only mentions in passing. ` +
         `Return at most ${prompt.limit} tags, most relevant first; fewer is fine. ` +
         `If none apply, return an empty array. ` +
-        `Respond with ONLY a JSON array of tag names (no # prefix), nothing else.\n\n` +
+        (withNames
+          ? `Then, as a separate task that must not affect the tags, list ${NAME_RULES}.\n` +
+            `Respond with ONLY a JSON object, tags first, nothing else: ` +
+            `{"tags": [tag names, no # prefix], "names": [the proper noun objects]}.\n\n`
+          : `Respond with ONLY a JSON array of tag names (no # prefix), nothing else.\n\n`) +
         `${prompt.header(title, channel)}\n\nSUMMARY:\n${(summary || "").slice(0, 12000)}`
     }
   ];
   const reply = await openaiText({ apiKey, model, messages, temperature: 0, signal });
-  return validateTagSelection(reply, pool, { limit: prompt.limit });
+  if (!withNames) return { tags: validateTagSelection(reply, pool, { limit: prompt.limit }), names: null };
+  const { tagText, names } = splitTagReply(reply, summary);
+  let tags = [];
+  let tagError = "";
+  try {
+    tags = validateTagSelection(tagText, pool, { limit: prompt.limit });
+  } catch (err) {
+    tagError = err.message;
+  }
+  return { tags, names, tagError };
 }
 
 function startHeartbeat(panel, label = "Working…", floorPct = 69) {
@@ -925,16 +946,19 @@ async function processVideo({ apiKey, model, videoUrl, panel, signal }) {
   // Tag selection from the vault pool — silently applied; the user edits during
   // note review. Any failure (scan, LLM, parse) degrades to just #VN, never blocks.
   let noteTags = [];
+  let properNouns = null; // for the term finder, from the same call
   panel.setProgress("Selecting tags…", tagStartPct);
   try {
     const pool = await getTagPool();
-    noteTags = await withTimeout(
-      (signal) => selectNoteTags({ apiKey, model, title: meta.title, channel: meta.channel, summary, pool, signal }),
+    const picked = await withTimeout(
+      (signal) => selectTagsAndNames({ apiKey, model, title: meta.title, channel: meta.channel, summary, pool, signal }),
       300000,
       "LLM (tags)",
       signal
     );
-    panel.appendLog(describeTagOutcome(noteTags, pool));
+    noteTags = picked.tags;
+    properNouns = picked.names;
+    panel.appendLog(picked.tagError ? `Tagging skipped: ${picked.tagError}` : describeTagOutcome(noteTags, pool));
   } catch (tagErr) {
     if (tagErr?.name === "CancelledError") throw tagErr;
     panel.appendLog(`Tagging skipped: ${tagErr?.message || "unknown error"}`);
@@ -959,9 +983,13 @@ async function processVideo({ apiKey, model, videoUrl, panel, signal }) {
     saveResult = await saveNoteToServer({
       markdown,
       noteTitle: meta.title,
-      noteType: "video"
+      noteType: "video",
+      ...(properNouns ? { names: properNouns } : {})
     });
     panel.appendLog(`Saved note: ${saveResult.fileName}`);
+    if (properNouns && !saveResult.namesError) {
+      panel.appendLog(`Term finder: ${properNouns.length} proper noun${properNouns.length === 1 ? "" : "s"} listed`);
+    }
   } catch (saveErr) {
     const reason = saveErr?.message || "Unknown save error";
     panel.appendLog(`Note save failed: ${reason}`);
@@ -1488,17 +1516,14 @@ async function updateWikiSuggestions(listKey, requestId) {
 
 function setActiveTab(tabName) {
   activeTab = tabName;
-  const isYoutube = tabName === "youtube";
-
-  el("tabYoutube").classList.toggle("active", isYoutube);
-  el("tabWikipedia").classList.toggle("active", !isYoutube);
-  el("tabYoutube").setAttribute("aria-selected", isYoutube ? "true" : "false");
-  el("tabWikipedia").setAttribute("aria-selected", isYoutube ? "false" : "true");
-
-  el("panelYoutube").classList.toggle("active", isYoutube);
-  el("panelWikipedia").classList.toggle("active", !isYoutube);
-  el("panelYoutube").hidden = !isYoutube;
-  el("panelWikipedia").hidden = isYoutube;
+  for (const [name, suffix] of [["youtube", "Youtube"], ["wikipedia", "Wikipedia"], ["finder", "Finder"]]) {
+    const active = name === tabName;
+    el(`tab${suffix}`).classList.toggle("active", active);
+    el(`tab${suffix}`).setAttribute("aria-selected", active ? "true" : "false");
+    el(`panel${suffix}`).classList.toggle("active", active);
+    el(`panel${suffix}`).hidden = !active;
+  }
+  window.YTNGFinder?.onTab(tabName === "finder");
 }
 
 async function copyTextareaValue(textareaEl) {
@@ -1776,6 +1801,7 @@ async function runWikipediaItems(workItems, { keepCards = false } = {}) {
   isProcessing = false;
   finalizeRunResults(results, panels, "wiki");
   updateActionButtons();
+  return results.map((result, index) => ({ entry: workItems[index].entry, result }));
 }
 
 async function retryFailed() {
@@ -1916,6 +1942,7 @@ el("clearWikiFields").addEventListener("click", clearWikiFields);
 
 el("tabYoutube").addEventListener("click", () => setActiveTab("youtube"));
 el("tabWikipedia").addEventListener("click", () => setActiveTab("wikipedia"));
+el("tabFinder").addEventListener("click", () => setActiveTab("finder"));
 
 el("wikiTermInput").addEventListener("input", () => {
   clearTimeout(wikiTermSuggestionTimer);

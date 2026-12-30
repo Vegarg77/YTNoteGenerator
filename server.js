@@ -9,6 +9,7 @@ const brightdata = require("./lib/brightdata");
 const wiki = require("./lib/wiki");
 const tags = require("./lib/tags");
 const vaultIndex = require("./lib/vault-index");
+const termFinder = require("./lib/term-finder");
 const { version: APP_VERSION } = require("./package.json");
 
 cfg.loadDotenv();
@@ -84,10 +85,17 @@ function serveStatic(req, res) {
 }
 
 // Every folder that can hold a note; lib/vault-index.js widens them to the whole vault.
-function vaultDirs(appCfg) {
-  return [appCfg.OBSIDIAN_VAULT_DIR, appCfg.OBSIDIAN_DICTIONARY_DIR, appCfg.OBSIDIAN_BUSINESS_DIR, appCfg.OBSIDIAN_NOTE_DIR]
-    .filter(Boolean);
-}
+const { vaultFolders: vaultDirs } = termFinder;
+
+// Term finder routes: "METHOD path" -> handler(appCfg, { query, body, signal }).
+const TERM_FINDER_ROUTES = {
+  "GET /api/term-finder": (appCfg) => termFinder.listNotes(appCfg),
+  "GET /api/term-finder/summary": (appCfg, { query }) => termFinder.getSummary(appCfg, query.get("id")),
+  "GET /api/term-finder/note": (appCfg, { query, signal }) => termFinder.reviewNote(appCfg, query.get("id"), signal),
+  "POST /api/term-finder/names": (appCfg, { body }) => termFinder.saveScan(appCfg, body.id, body.names),
+  "POST /api/term-finder/done": (appCfg, { body }) => termFinder.finishNote(body.id, body),
+  "POST /api/term-finder/queue-remove": (appCfg, { body }) => termFinder.removeFromQueue(body.keys)
+};
 
 // Dictionary and business saves run one at a time, so two jobs for the same article can't
 // both find the vault empty and both write.
@@ -174,7 +182,16 @@ const server = http.createServer(async (req, res) => {
         const filePath = await utils.resolveUniqueFilePath(destinationDir, fileName);
         await fs.promises.writeFile(filePath, markdown, "utf8");
         if (isTerm) vaultIndex.rememberSavedNote(filePath, markdown);
-        return { saved: true, fileName: path.basename(filePath) };
+        const saved = { saved: true, fileName: path.basename(filePath) };
+        if (noteType === "video" && Array.isArray(payload?.names)) {
+          // The note is safe either way; without its names the finder just scans it later.
+          try {
+            await termFinder.saveNamesForMarkdown(markdown, payload.names);
+          } catch (err) {
+            saved.namesError = err.message;
+          }
+        }
+        return saved;
       };
 
       // The page checks before it spends an AI call; this second check covers a note that
@@ -189,6 +206,26 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, result);
     } catch (err) {
       sendText(res, 500, `Failed to save note: ${err.message}`);
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/term-finder" || url.pathname.startsWith("/api/term-finder/")) {
+    const handler = TERM_FINDER_ROUTES[`${req.method} ${url.pathname}`];
+    if (!handler) {
+      sendText(res, 404, "Not found");
+      return;
+    }
+    // One note can need several Wikipedia requests (20 titles each, plus searches).
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const body = req.method === "POST" ? await readJsonBody(req) || {} : {};
+      sendJson(res, 200, await handler(cfg.getConfig(), { query: url.searchParams, body, signal: ctrl.signal }));
+    } catch (err) {
+      sendText(res, 500, err?.name === "AbortError" ? "Wikipedia took too long to answer" : err.message);
+    } finally {
+      clearTimeout(timer);
     }
     return;
   }
