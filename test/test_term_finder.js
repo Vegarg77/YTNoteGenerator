@@ -145,8 +145,11 @@ test("server: scan, read, pick, and keep it all across a restart; the vault is u
     assert.deepStrictEqual(review.have, [{ name: "Boeing", note: "Boeing" }]);
 
     const airbus = { key: "en|airbus", title: "Airbus", url: url("Airbus"), type: "business" };
-    const done = await server.post("/api/term-finder/done", { id, add: [airbus, { title: "x", url: "https://evil.test/" }], skip: ["en|seattle"] });
+    const done = await server.post("/api/term-finder/done", { id, add: [airbus, { title: "x", url: "https://evil.test/" }], skip: ["en|seattle", "junk", 7, null] });
     assert.deepStrictEqual(done, { queue: [airbus], skipped: ["en|seattle"] });
+
+    // the shared 5 MB body limit holds here too, and the server carries on
+    await assert.rejects(server.post("/api/term-finder/names", { id, names: ["x".repeat(6 * 1024 * 1024)] }));
 
     await server.stop();
     server = await start();
