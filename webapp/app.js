@@ -409,7 +409,6 @@ function createProgressPanel(itemLabel, index) {
       api.setProgress("Already in your vault", 100, describeExistingNote(existing));
       badge.textContent = "Exists";
       badge.classList.add("exists");
-      if (!onForce) return;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn ghost force-btn";
@@ -514,20 +513,45 @@ async function fetchExistingNote({ names, url }, signal) {
 }
 
 function describeExistingNote(existing) {
-  if (existing.via === "batch") return `"${existing.title}" is already being generated in this batch`;
   const where = existing.folder ? ` in ${existing.folder}` : "";
   if (existing.via === "alias") return `"${existing.alias}" is an alias of "${existing.title}"${where}`;
   if (existing.via === "article") return `"${existing.title}"${where} was made from the same Wikipedia article`;
   return `"${existing.title}"${where}`;
 }
 
-// The check a dictionary or business job makes before it spends an AI call. `claims` holds
-// the articles this batch is already generating, so one queued under two names runs once.
+// The articles one batch is generating right now, so an article queued under two names isn't
+// written twice. The second job waits for the first and then finds its note in the vault,
+// or, if the first failed or was cancelled, makes the note itself.
+function createArticleClaims() {
+  const active = new Map(); // article URL -> { owner, done, finish }
+  return {
+    async take(url, owner, signal) {
+      if (!url) return;
+      while (active.has(url)) {
+        await Promise.race([
+          active.get(url).done,
+          new Promise((resolve) => signal?.addEventListener("abort", resolve, { once: true }))
+        ]);
+        throwIfCancelled(signal);
+      }
+      const claim = { owner };
+      claim.done = new Promise((resolve) => { claim.finish = resolve; });
+      active.set(url, claim);
+    },
+    release(owner) {
+      for (const [url, claim] of active) {
+        if (claim.owner !== owner) continue;
+        active.delete(url);
+        claim.finish();
+      }
+    }
+  };
+}
+
+// The check a dictionary or business job makes before it spends an AI call.
 async function findExistingForJob({ entry, source, claims, panel, signal }) {
   if (entry.allowDuplicate) return null;
-  const claimed = claims?.get(source.sourceUrl);
-  if (claimed) return { title: claimed, via: "batch" };
-  claims?.set(source.sourceUrl, source.noteTitle);
+  await claims?.take(source.sourceUrl, entry, signal);
   try {
     return await fetchExistingNote({ names: [source.noteTitle, source.articleTitle], url: source.sourceUrl }, signal);
   } catch (err) {
@@ -1735,15 +1759,14 @@ async function runWikipediaItems(workItems, { keepCards = false } = {}) {
     const force = () => runWikipediaItems([{ entry: { ...entry, allowDuplicate: true }, itemType }], { keepCards: true });
     return { entry, panel, ctrl, force };
   });
-  const claims = new Map(); // article URL -> note title, for this batch
+  const claims = createArticleClaims();
 
   const results = await Promise.allSettled(
     workItems.map(({ entry, itemType }, index) => {
       const panel = panels[index].panel;
       const signal = panels[index].ctrl.signal;
-      return itemType === "business"
-        ? processWikipediaBusiness({ apiKey, model, entry, panel, signal, claims })
-        : processWikipediaTerm({ apiKey, model, entry, panel, signal, claims });
+      const process = itemType === "business" ? processWikipediaBusiness : processWikipediaTerm;
+      return process({ apiKey, model, entry, panel, signal, claims }).finally(() => claims.release(entry));
     })
   );
 
@@ -1823,9 +1846,7 @@ function finalizeRunResults(results, panels, mode) {
   results.forEach((entry, index) => {
     if (entry.status === "fulfilled" && entry.value.existing) {
       existing += 1;
-      // no "anyway" for a batch twin: the other card is making that very note
-      const force = entry.value.existing.via === "batch" ? null : panels[index].force;
-      panels[index].panel.setExists(entry.value.existing, force);
+      panels[index].panel.setExists(entry.value.existing, panels[index].force);
     } else if (entry.status === "fulfilled") {
       successful.push(entry.value);
     } else if (entry.reason?.name === "CancelledError") {
