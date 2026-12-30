@@ -159,6 +159,7 @@ window.YTNGFinder = (function () {
     let done = 0;
     let failed = 0;
     let inARow = 0;
+    let firstSettled = false;
     let stoppedBy = "";
     const progress = () => {
       el("finderScanStatus").textContent = `Scanned ${done} of ${todo.length}${failed ? `, ${failed} failed` : ""}`;
@@ -176,7 +177,6 @@ window.YTNGFinder = (function () {
           done += 1;
           inARow = 0;
           renderCounts();
-          if (!currentId) render(); // start reading while the rest is scanned
         } catch (err) {
           if (ctrl.signal.aborted) return;
           failed += 1;
@@ -187,6 +187,10 @@ window.YTNGFinder = (function () {
             ctrl.abort();
           }
         }
+        // Start reading while the rest is scanned, from the first note in the list and not
+        // from whichever answer came back first.
+        if (note === todo[0]) firstSettled = true;
+        if (firstSettled && !currentId) render();
         progress();
       }
     };

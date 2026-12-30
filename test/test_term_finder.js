@@ -6,7 +6,7 @@ const path = require("path");
 
 const { wikiFetch, requests } = require("./wiki_stub");
 const wiki = require("../lib/wiki");
-const { sortNames } = require("../lib/term-finder");
+const { sortNames, unsortedNotes } = require("../lib/term-finder");
 const { startServer } = require("./server_helper");
 
 const url = (title) => wiki.wikiArticleUrl(title);
@@ -104,6 +104,20 @@ test("sortNames: two names for one article make one candidate", async () => {
   assert.deepStrictEqual(candidates.map((c) => c.name), ["Boeing"]);
 });
 
+// ---- order ----
+
+test("unsortedNotes: the order of Obsidian's file list, whatever the dates", () => {
+  const order = ["_Draft", "(Live) Show", "1944", "2 Guys", "10 Cars", "apple", "Écoles", "Edison", "Part 2", "Part 10", "Zebra"];
+  const notes = order.map((title, i) => ({ file: `/v/${title}.md`, title, video: { id: `v${i}`, date: `20${30 - i}-01-01` } }));
+  const mixed = [...notes.slice(6), ...notes.slice(0, 6)];
+  assert.deepStrictEqual(unsortedNotes(mixed, "/v").map((n) => n.title),
+    ["_Draft", "(Live) Show", "2 Guys", "10 Cars", "1944", "apple", "Écoles", "Edison", "Part 2", "Part 10", "Zebra"]);
+
+  // a copy of a note counts once, under the name that comes first
+  const twin = { ...notes[10], file: "/v/Aardvark.md", title: "Aardvark" };
+  assert.deepStrictEqual(unsortedNotes([notes[10], notes[5], twin], "/v").map((n) => n.title), ["Aardvark", "apple"]);
+});
+
 // ---- through the server ----
 
 const video = (date, summary) => `#### ${date}  10:00\n\n###### Channel: C\n\n## Summary:\n\n${summary}\n\n## Transcript:\n\nx\n\n### Video Link:\n\nx\n\n#VN`;
@@ -131,8 +145,8 @@ test("server: scan, read, pick, and keep it all across a restart; the vault is u
   let server = await start();
   try {
     let list = await server.get("/api/term-finder");
-    assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned]), [["Old", false], ["New", false]]);
-    const id = list.notes[1].id;
+    assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned]), [["New", false], ["Old", false]]);
+    const id = list.notes[0].id;
 
     assert.strictEqual((await server.get(`/api/term-finder/summary?id=${id}`)).summary, "Boeing and Airbus.");
     await assert.rejects(server.get(`/api/term-finder/note?id=${id}`), /hasn't been scanned/);
@@ -155,7 +169,7 @@ test("server: scan, read, pick, and keep it all across a restart; the vault is u
     server = await start();
     list = await server.get("/api/term-finder");
     assert.deepStrictEqual(list.queue, [airbus]);
-    assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned, n.read]), [["Old", false, false], ["New", true, true]]);
+    assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned, n.read]), [["New", true, true], ["Old", false, false]]);
     assert.deepStrictEqual((await server.post("/api/term-finder/queue-remove", { keys: ["en|airbus"] })).queue, []);
 
     // a new video that brought its names along needs no scan
