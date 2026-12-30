@@ -24,7 +24,7 @@ function termNote({ aliases = [], url = "" }) {
 
 const VIDEO = "#### 2026-12-01  10:00\n\n###### Channel: X\n\n## Summary:\n\nText.\n\n## Transcript:\n\nText.\n\n### Video Link:\n\nhttps://youtu.be/x\n\n#VN";
 
-const note = (title, extra = {}) => ({ file: `/v/${title}.md`, title, aliases: [], source: "", video: false, ...extra });
+const note = (title, extra = {}) => ({ file: `/v/${title}.md`, title, aliases: [], source: "", video: null, ...extra });
 
 // ---- names and links ----
 
@@ -67,8 +67,8 @@ test("parseNote: source article, CRLF and BOM, video notes", () => {
   assert.strictEqual(parsed.title, "Visa (payment card)");
   assert.deepStrictEqual(parsed.aliases, ["Visa Inc."]);
   assert.strictEqual(parsed.source, "en|visa inc.");
-  assert.strictEqual(parsed.video, false);
-  assert.strictEqual(vi.parseNote("/v/a.md", VIDEO).video, true);
+  assert.strictEqual(parsed.video, null);
+  assert.strictEqual(vi.parseNote("/v/a.md", VIDEO).video.date, "2026-12-01 10:00");
 });
 
 test("parseNote: a hand-made list of Wikipedia links is nobody's source", () => {
@@ -97,7 +97,7 @@ test("matchNote: article first, then title, then alias", () => {
 });
 
 test("matchNote: a video note is never a note about its title", () => {
-  assert.strictEqual(vi.matchNote([note("Concorde", { video: true })], { names: ["Concorde"] }), null);
+  assert.strictEqual(vi.matchNote([note("Concorde", { video: { id: "x", date: "" } })], { names: ["Concorde"] }), null);
 });
 
 // ---- the vault on disk ----

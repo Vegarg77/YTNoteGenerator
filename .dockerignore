@@ -1,5 +1,6 @@
 node_modules
 .env
+term-finder.json
 config
 .git
 *.log

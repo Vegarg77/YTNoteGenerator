@@ -35,6 +35,7 @@
           <div class="tab-row" role="tablist" aria-label="Note source">
             <button id="tabYoutube" type="button" class="btn ghost tab-btn active" role="tab" aria-selected="true">YouTube</button>
             <button id="tabWikipedia" type="button" class="btn ghost tab-btn" role="tab" aria-selected="false">Wikipedia</button>
+            <button id="tabFinder" type="button" class="btn ghost tab-btn" role="tab" aria-selected="false">Term finder</button>
           </div>
 
           <div id="panelYoutube" class="tab-panel active" role="tabpanel" aria-labelledby="tabYoutube">
@@ -74,6 +75,31 @@
             </div>
           </div>
 
+          <div id="panelFinder" class="tab-panel" role="tabpanel" aria-labelledby="tabFinder" hidden>
+            <p class="muted">Finds the proper nouns in your unsorted video notes that have no note yet. Read a summary, uncheck what you don't want, then generate everything you picked at once.</p>
+
+            <div id="finderCounts" class="finder-counts" aria-live="polite">Loading…</div>
+
+            <label for="finderScanCount">Scan notes that haven't been scanned (one short AI call each)</label>
+            <div class="btn-row finder-scan-row">
+              <select id="finderScanCount">
+                <option value="10">10 notes</option>
+                <option value="50">50 notes</option>
+                <option value="all" selected>All of them</option>
+              </select>
+              <button id="finderScan" class="btn primary" disabled>Scan</button>
+              <button id="finderStop" class="btn ghost" hidden>Stop</button>
+            </div>
+            <div id="finderScanStatus" class="muted" aria-live="polite"></div>
+            <ul id="finderScanErrors" class="finder-errors"></ul>
+
+            <label id="finderQueueLabel">Picked terms</label>
+            <div id="finderQueue" class="chip-row finder-queue"></div>
+            <div class="btn-row">
+              <button id="finderGenerate" class="btn primary" disabled>Generate notes</button>
+            </div>
+          </div>
+
           <div id="inputErr" class="err"></div>
           <div class="batch-status-row">
             <span class="muted">Batch status</span>
@@ -83,6 +109,27 @@
           <div class="callout">
             <strong>Tip</strong>
             <p>Use the gear icon in the top right to configure your API keys, model, and note paths.</p>
+          </div>
+        </section>
+
+        <section id="finderReader" class="panel full" hidden>
+          <div class="panel-header finder-header">
+            <div class="finder-heading">
+              <h2 id="finderTitle"></h2>
+              <div id="finderMeta" class="muted"></div>
+            </div>
+            <select id="finderPick" aria-label="Choose a scanned note"></select>
+          </div>
+          <div class="finder-body">
+            <div id="finderSummary" class="finder-summary"></div>
+            <div>
+              <div id="finderCandidates"></div>
+              <div id="finderRest" class="muted finder-rest"></div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="finderDone" class="btn primary" disabled></button>
+            <button id="finderLater" class="btn ghost">Come back later</button>
           </div>
         </section>
 
@@ -166,6 +213,8 @@
 
     <script src="/webapp/tagging.js"></script>
     <script src="/webapp/frontmatter.js"></script>
+    <script src="/webapp/terms.js"></script>
     <script src="/webapp/app.js"></script>
+    <script src="/webapp/finder.js"></script>
   </body>
 </html>

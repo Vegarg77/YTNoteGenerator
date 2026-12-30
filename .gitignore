@@ -1,6 +1,10 @@
 # Local environment secrets
 .env
 
+# Term finder results (kept next to the settings file)
+term-finder.json
+term-finder.json.tmp
+
 # Python cache
 __pycache__/
 scripts/__pycache__/

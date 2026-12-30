@@ -6,7 +6,7 @@ Generate Obsidian-ready notes from YouTube videos and Wikipedia articles by comb
 
 ## What the project does
 
-The app has two main modes, accessible via a tabbed web interface:
+The app has three tabs:
 
 ### YouTube Notes
 
@@ -86,6 +86,33 @@ For each video, the app:
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
   tags genuinely match, and a tagging failure never blocks saving.
+
+### Term finder
+
+Lists the proper nouns in your unsorted video notes that have no note yet, next to the
+summary they came from, so they can be generated together.
+
+1. **Scan** the notes that haven't been scanned: 10, 50 or all. Each takes one short AI call
+   over its whole summary. New videos need no scan, because the tagging call lists their
+   names too. A scan can be stopped and picked up again.
+2. **Read** one summary at a time, oldest first. Each candidate shows its Wikipedia article
+   (description and opening lines) and a suggested type, term or business. Uncheck what you
+   don't want, then **Pick … & next note**. A sure match starts checked. Three kinds start
+   unchecked: a search guess, a name another of your notes goes by, and a term you unchecked
+   in an earlier note.
+3. **Generate** everything you picked at once. Terms that fail stay on the list.
+
+- Unsorted is the **Video Notes Path** itself, not its subfolders. Once a note is moved out
+  it leaves the finder; its picked terms stay on the list.
+- Nothing is generated from a note you haven't gone through, and the finder never edits,
+  moves or files a note.
+- Names that already have a note anywhere in the vault are left out and listed under the
+  candidates, as are names without a Wikipedia article, so a wrong match can be noticed.
+- An empty or unreadable AI reply is retried once, then reported by note title. That note
+  stays unscanned. Five failures in a row stop the scan.
+- Results are kept in `term-finder.json` next to the settings file (in Docker, the mounted
+  `/app/config`). A note is recognized by its summary's words, so renaming, linking or
+  highlighting it doesn't lose the scan; editing the summary's text does.
 
 ---
 
@@ -304,6 +331,17 @@ Request JSON:
   exists the reply is `{"saved": false, "existing": {...}}` and nothing is written.
   `"allowDuplicate": true` skips the check. An existing file is never overwritten.
 
+### `/api/term-finder`
+
+- `GET /api/term-finder` – unsorted video notes with their state, the picked terms and the
+  terms unchecked before.
+- `GET /api/term-finder/summary?id=` – one note's summary, for the scan.
+- `POST /api/term-finder/names` `{id, names}` – save a scan.
+- `GET /api/term-finder/note?id=` – summary, candidates with their articles, names that have
+  notes, names without an article.
+- `POST /api/term-finder/done` `{id, add, skip}` – mark a note read and pick its terms.
+- `POST /api/term-finder/queue-remove` `{keys}` – take terms off the list.
+
 ### `POST /api/existing-note`
 
 - Body `{"names": ["Boeing"], "url": "https://en.wikipedia.org/wiki/Boeing"}`; returns
@@ -362,6 +400,10 @@ Request JSON:
 - `webapp/app.js` – frontend logic (YouTube + Wikipedia processing, OpenAI integration)
 - `webapp/styles.css` – UI styles
 - `lib/vault-index.js` – index of the vault's notes, for the existing-note check (read-only)
+- `lib/term-finder.js` – term finder: saved scans, matching names to notes and articles
+- `lib/video-note.js` – reads the video notes this app writes
+- `webapp/finder.js` – term finder tab
+- `webapp/terms.js` – proper-noun prompt and reply parsing (browser and server)
 - `scripts/fetch_transcript.py` – optional Python transcript utility (legacy)
 - `.env.example` – environment variable template
 - `Dockerfile` – container image definition (Node.js + Python)
