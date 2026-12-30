@@ -404,6 +404,22 @@ function createProgressPanel(itemLabel, index) {
       status.textContent = "Cancelled";
       api.appendLog("Cancelled by user.");
     },
+    // The vault already has this note: nothing was generated. Offer to do it regardless.
+    setExists(existing, onForce) {
+      api.setProgress("Already in your vault", 100, describeExistingNote(existing));
+      badge.textContent = "Exists";
+      badge.classList.add("exists");
+      if (!onForce) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn ghost force-btn";
+      btn.textContent = "Generate anyway";
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        onForce();
+      });
+      card.querySelector(".job-footer").prepend(btn);
+    },
     // wire the red ✕ to this job's AbortController
     onCancel(fn) {
       cancelHandler = fn;
@@ -484,13 +500,50 @@ async function fetchWikipediaPage(title, articleUrl, signal, kind) {
   return resp.json();
 }
 
-async function saveNoteToServer({ markdown, noteTitle, noteType }) {
+// Is there a note for this article already, anywhere in the vault? Matches the Wikipedia
+// source, the title and aliases (lib/vault-index.js). → { title, folder, via, alias? } | null
+async function fetchExistingNote({ names, url }, signal) {
+  const resp = await fetch("/api/existing-note", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ names, url }),
+    signal
+  });
+  if (!resp.ok) throw new Error(await resp.text());
+  return (await resp.json())?.existing || null;
+}
+
+function describeExistingNote(existing) {
+  if (existing.via === "batch") return `"${existing.title}" is already being generated in this batch`;
+  const where = existing.folder ? ` in ${existing.folder}` : "";
+  if (existing.via === "alias") return `"${existing.alias}" is an alias of "${existing.title}"${where}`;
+  if (existing.via === "article") return `"${existing.title}"${where} was made from the same Wikipedia article`;
+  return `"${existing.title}"${where}`;
+}
+
+// The check a dictionary or business job makes before it spends an AI call. `claims` holds
+// the articles this batch is already generating, so one queued under two names runs once.
+async function findExistingForJob({ entry, source, claims, panel, signal }) {
+  if (entry.allowDuplicate) return null;
+  const claimed = claims?.get(source.sourceUrl);
+  if (claimed) return { title: claimed, via: "batch" };
+  claims?.set(source.sourceUrl, source.noteTitle);
+  try {
+    return await fetchExistingNote({ names: [source.noteTitle, source.articleTitle], url: source.sourceUrl }, signal);
+  } catch (err) {
+    if (signal?.aborted) throw cancelledError();
+    panel.appendLog(`Vault check skipped: ${err?.message || "unknown error"}`);
+    return null;
+  }
+}
+
+async function saveNoteToServer({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate }) {
   const resp = await fetch("/api/save-note", {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ markdown, noteTitle, noteType })
+    body: JSON.stringify({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate })
   });
 
   if (!resp.ok) {
@@ -991,7 +1044,7 @@ function clearPrefetchedPayloads(items) {
   items.forEach(({ entry }) => { delete entry.prefetched; });
 }
 
-async function processWikipediaTerm({ apiKey, model, entry, panel, signal }) {
+async function processWikipediaTerm({ apiKey, model, entry, panel, signal, claims }) {
   const term = entry.title;
   // The disambiguation pre-flight already fetched this page — reuse it rather than paying
   // a second request (Wikipedia rate-limits bursts, and the payload is milliseconds old).
@@ -1021,6 +1074,10 @@ async function processWikipediaTerm({ apiKey, model, entry, panel, signal }) {
     : wikiData?.anchorStale
       ? `Section "${wikiData.anchor}" no longer exists in ${wikiData.title} — used the full article`
       : `Fetched Wikipedia article: ${articleTitle}`);
+
+  const existing = await findExistingForJob({ entry, source, claims, panel, signal });
+  if (existing) return { existing, sourceUrl: articleUrl, title: articleTitle, itemType: "dictionary" };
+
   panel.setProgress("Summarizing article", 65, "Dictionary note format");
 
   const summaryMessages = [
@@ -1108,8 +1165,13 @@ ${extract.slice(0, 180000)}`
     saveResult = await saveNoteToServer({
       markdown,
       noteTitle: source.noteTitle || articleTitle,
-      noteType: "dictionary"
+      noteType: "dictionary",
+      sourceUrl: articleUrl,
+      allowDuplicate: Boolean(entry.allowDuplicate)
     });
+    if (saveResult.existing) {
+      return { existing: saveResult.existing, sourceUrl: articleUrl, title: articleTitle, itemType: "dictionary" };
+    }
     panel.appendLog(`Saved note: ${saveResult.fileName}`);
   } catch (saveErr) {
     panel.appendLog(`Note save failed: ${saveErr?.message || "Unknown save error"}`);
@@ -1119,7 +1181,7 @@ ${extract.slice(0, 180000)}`
   return { markdown, sourceUrl: articleUrl, saveResult, title: articleTitle, itemType: "dictionary" };
 }
 
-async function processWikipediaBusiness({ apiKey, model, entry, panel, signal }) {
+async function processWikipediaBusiness({ apiKey, model, entry, panel, signal, claims }) {
   const term = entry.title;
   // See processWikipediaTerm: reuse the disambiguation pre-flight's payload when present.
   let wikiData = entry.prefetched || null;
@@ -1148,6 +1210,10 @@ async function processWikipediaBusiness({ apiKey, model, entry, panel, signal })
     : wikiData?.anchorStale
       ? `Section "${wikiData.anchor}" no longer exists in ${wikiData.title} — used the full article`
       : `Fetched Wikipedia article: ${articleTitle}`);
+
+  const existing = await findExistingForJob({ entry, source, claims, panel, signal });
+  if (existing) return { existing, sourceUrl: articleUrl, title: articleTitle, itemType: "business" };
+
   panel.setProgress("Summarizing article", 65, "Business note format");
 
   const summaryMessages = [
@@ -1240,8 +1306,13 @@ ${extract.slice(0, 180000)}`
     saveResult = await saveNoteToServer({
       markdown,
       noteTitle: source.noteTitle || articleTitle,
-      noteType: "business"
+      noteType: "business",
+      sourceUrl: articleUrl,
+      allowDuplicate: Boolean(entry.allowDuplicate)
     });
+    if (saveResult.existing) {
+      return { existing: saveResult.existing, sourceUrl: articleUrl, title: articleTitle, itemType: "business" };
+    }
     panel.appendLog(`Saved note: ${saveResult.fileName}`);
   } catch (saveErr) {
     panel.appendLog(`Note save failed: ${saveErr?.message || "Unknown save error"}`);
@@ -1510,7 +1581,7 @@ function allPanelsSettled() {
   const badges = progressContainer.querySelectorAll(".badge");
   if (!badges.length) return true;
   return Array.from(badges).every(
-    (b) => b.textContent === "Done" || b.textContent === "Error" || b.textContent === "Cancelled"
+    (b) => ["Done", "Error", "Cancelled", "Exists"].includes(b.textContent)
   );
 }
 
@@ -1580,21 +1651,28 @@ async function runYoutube() {
   updateActionButtons();
 }
 
-async function runWikipedia() {
+function runWikipedia() {
+  return runWikipediaItems([
+    ...selectedWikiTerms.map((entry) => ({ entry, itemType: "dictionary" })),
+    ...selectedWikiBusinesses.map((entry) => ({ entry, itemType: "business" }))
+  ]);
+}
+
+// Generate notes for `workItems` ([{ entry: { title, url }, itemType }]). keepCards leaves
+// finished cards on screen ("Generate anyway" sits on one, next to others like it).
+async function runWikipediaItems(workItems, { keepCards = false } = {}) {
   inputErr.textContent = "";
   copyStatus.textContent = "";
 
   const apiKey = (appSettings.OPENAI_API_KEY || "").trim();
   const model = (appSettings.OPENAI_MODEL || "deepseek/deepseek-v4-flash-0731").trim();
-  const terms = [...selectedWikiTerms];
-  const businesses = [...selectedWikiBusinesses];
 
   if (!apiKey) {
     inputErr.textContent = "Please set your OpenAI API key in Settings (gear icon).";
     return;
   }
 
-  if (!terms.length && !businesses.length) {
+  if (!workItems.length) {
     inputErr.textContent = "Please add at least one Wikipedia term or business/organization.";
     return;
   }
@@ -1603,21 +1681,14 @@ async function runWikipedia() {
   // never waits on the scan; errors are swallowed — the per-note step reports them.
   getTagPool().catch(() => {});
 
-  if (allPanelsSettled()) progressContainer.innerHTML = "";
+  if (!keepCards && allPanelsSettled()) progressContainer.innerHTML = "";
 
   isProcessing = true;
   updateActionButtons();
-  const totalCount = terms.length + businesses.length;
-  statusEl.textContent = `Running ${totalCount} item${totalCount === 1 ? "" : "s"}`;
-  const firstEntry = terms[0] || businesses[0];
+  const firstEntry = workItems[0].entry;
   const firstLabel = firstEntry?.title || "Wikipedia";
   openSource.href = firstEntry?.url
     || `https://en.wikipedia.org/wiki/${encodeURIComponent(firstLabel.replace(/\s+/g, "_"))}`;
-
-  let workItems = [
-    ...terms.map((entry) => ({ entry, itemType: "dictionary" })),
-    ...businesses.map((entry) => ({ entry, itemType: "business" }))
-  ];
 
   // Disambiguation pre-flight: a term that is just a list of topics ("PBX" -> Polymer-bonded
   // explosive, Private branch exchange, PhotoBox …) cannot become a note. Offer its topics as
@@ -1657,20 +1728,22 @@ async function runWikipedia() {
   }
 
   const offset = progressContainer.children.length;
-  const panels = workItems.map(({ entry }, index) => {
+  const panels = workItems.map(({ entry, itemType }, index) => {
     const ctrl = new AbortController();
     const panel = createProgressPanel(entry.title, offset + index);
     panel.onCancel(() => ctrl.abort());
-    return { entry, panel, ctrl };
+    const force = () => runWikipediaItems([{ entry: { ...entry, allowDuplicate: true }, itemType }], { keepCards: true });
+    return { entry, panel, ctrl, force };
   });
+  const claims = new Map(); // article URL -> note title, for this batch
 
   const results = await Promise.allSettled(
     workItems.map(({ entry, itemType }, index) => {
       const panel = panels[index].panel;
       const signal = panels[index].ctrl.signal;
       return itemType === "business"
-        ? processWikipediaBusiness({ apiKey, model, entry, panel, signal })
-        : processWikipediaTerm({ apiKey, model, entry, panel, signal });
+        ? processWikipediaBusiness({ apiKey, model, entry, panel, signal, claims })
+        : processWikipediaTerm({ apiKey, model, entry, panel, signal, claims });
     })
   );
 
@@ -1745,9 +1818,15 @@ function finalizeRunResults(results, panels, mode) {
   const successful = [];
   let failed = 0;
   let cancelled = 0;
+  let existing = 0;
 
   results.forEach((entry, index) => {
-    if (entry.status === "fulfilled") {
+    if (entry.status === "fulfilled" && entry.value.existing) {
+      existing += 1;
+      // no "anyway" for a batch twin: the other card is making that very note
+      const force = entry.value.existing.via === "batch" ? null : panels[index].force;
+      panels[index].panel.setExists(entry.value.existing, force);
+    } else if (entry.status === "fulfilled") {
       successful.push(entry.value);
     } else if (entry.reason?.name === "CancelledError") {
       cancelled += 1;
@@ -1759,11 +1838,16 @@ function finalizeRunResults(results, panels, mode) {
   });
 
   if (!successful.length) {
-    if (failed === 0 && cancelled > 0) {
-      statusEl.textContent = `Done (${cancelled} cancelled)`;
+    if (failed === 0) {
+      statusEl.textContent = `Done (${[
+        existing ? `${existing} already in your vault` : "",
+        cancelled ? `${cancelled} cancelled` : ""
+      ].filter(Boolean).join(", ")})`;
       return;
     }
-    inputErr.textContent = "All items failed. Check the progress panels for details.";
+    inputErr.textContent = existing || cancelled
+      ? `${failed} item${failed === 1 ? "" : "s"} failed. Check the progress panels for details.`
+      : "All items failed. Check the progress panels for details.";
     statusEl.textContent = "Done (with errors)";
     return;
   }
@@ -1783,6 +1867,7 @@ function finalizeRunResults(results, panels, mode) {
   if (successful[0]?.sourceUrl) openSource.href = successful[0].sourceUrl;
   const parts = [];
   if (successful.length) parts.push(`${successful.length} succeeded`);
+  if (existing) parts.push(`${existing} already in your vault`);
   if (failed) parts.push(`${failed} failed`);
   if (cancelled) parts.push(`${cancelled} cancelled`);
   statusEl.textContent = `Done (${parts.join(", ")})`;

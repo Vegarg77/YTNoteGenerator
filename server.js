@@ -8,6 +8,7 @@ const utils = require("./lib/utils");
 const brightdata = require("./lib/brightdata");
 const wiki = require("./lib/wiki");
 const tags = require("./lib/tags");
+const vaultIndex = require("./lib/vault-index");
 const { version: APP_VERSION } = require("./package.json");
 
 cfg.loadDotenv();
@@ -82,6 +83,21 @@ function serveStatic(req, res) {
   });
 }
 
+// Every folder that can hold a note; lib/vault-index.js widens them to the whole vault.
+function vaultDirs(appCfg) {
+  return [appCfg.OBSIDIAN_VAULT_DIR, appCfg.OBSIDIAN_DICTIONARY_DIR, appCfg.OBSIDIAN_BUSINESS_DIR, appCfg.OBSIDIAN_NOTE_DIR]
+    .filter(Boolean);
+}
+
+// Dictionary and business saves run one at a time, so two jobs for the same article can't
+// both find the vault empty and both write.
+let termSaves = Promise.resolve();
+function inTermSaveOrder(task) {
+  const run = termSaves.then(task);
+  termSaves = run.catch(() => {});
+  return run;
+}
+
 const { SNAPSHOT_MAX_RETRIES, SNAPSHOT_RETRY_INTERVAL_MS, SNAPSHOT_RETRY_GRACE_MS } = cfg;
 
 const server = http.createServer(async (req, res) => {
@@ -151,17 +167,45 @@ const server = http.createServer(async (req, res) => {
           ? appCfg.OBSIDIAN_BUSINESS_DIR
           : appCfg.OBSIDIAN_NOTE_DIR;
       const fileName = utils.sanitizeObsidianFileName(noteTitle);
+      const isTerm = noteType === "dictionary" || noteType === "business";
 
-      await fs.promises.mkdir(destinationDir, { recursive: true });
-      const filePath = await utils.resolveUniqueFilePath(destinationDir, fileName);
-      await fs.promises.writeFile(filePath, markdown, "utf8");
+      const write = async () => {
+        await fs.promises.mkdir(destinationDir, { recursive: true });
+        const filePath = await utils.resolveUniqueFilePath(destinationDir, fileName);
+        await fs.promises.writeFile(filePath, markdown, "utf8");
+        if (isTerm) vaultIndex.rememberSavedNote(filePath, markdown);
+        return { saved: true, fileName: path.basename(filePath) };
+      };
 
-      sendJson(res, 200, {
-        saved: true,
-        fileName: path.basename(filePath)
-      });
+      // The page checks before it spends an AI call; this second check covers a note that
+      // appeared while the article was being summarized. allowDuplicate = "Generate anyway".
+      const result = !isTerm || payload?.allowDuplicate === true
+        ? await write()
+        : await inTermSaveOrder(async () => {
+          const sourceUrl = typeof payload?.sourceUrl === "string" ? payload.sourceUrl : "";
+          const match = await vaultIndex.findExistingNote(vaultDirs(appCfg), { names: [noteTitle], url: sourceUrl });
+          return match ? { saved: false, existing: vaultIndex.describeMatch(match) } : write();
+        });
+      sendJson(res, 200, result);
     } catch (err) {
       sendText(res, 500, `Failed to save note: ${err.message}`);
+    }
+    return;
+  }
+
+  if (url.pathname === "/api/existing-note") {
+    if (req.method !== "POST") {
+      sendText(res, 405, "Method not allowed");
+      return;
+    }
+    try {
+      const payload = await readJsonBody(req);
+      const names = (Array.isArray(payload?.names) ? payload.names : []).filter((n) => typeof n === "string");
+      const articleUrl = typeof payload?.url === "string" ? payload.url : "";
+      const match = await vaultIndex.findExistingNote(vaultDirs(cfg.getConfig()), { names, url: articleUrl });
+      sendJson(res, 200, { existing: vaultIndex.describeMatch(match) });
+    } catch (err) {
+      sendText(res, 500, `Vault check failed: ${err.message}`);
     }
     return;
   }

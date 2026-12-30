@@ -76,6 +76,12 @@ For each video, the app:
   "also known as E. coli" -> "E. coli"): the dot of an initial does not end it.
 - Why a name is used is left out of it (`South Pole`, "It is called the True South Pole to
   distinguish from the south magnetic pole" -> "True South Pole").
+- Before a note is generated, the app looks across the whole vault for one that already
+  covers the article, and stops that item if it finds one, before any AI call. It matches
+  the Wikipedia article a generated note came from (so a note you renamed still counts),
+  then titles, then aliases; case, curly quotes, dashes and characters a file name can't
+  hold make no difference. Video notes don't count. The item's card names the note it found
+  and has a **Generate anyway** button for a different thing with the same name.
 - Both note types are tagged like video notes: the app LLM-selects topic tags from your
   existing vault tag pool (scanned server-side; the settings exclude list is respected).
   Unlike video notes there is no mandatory `#VN` tag — a note gets tags only when pool
@@ -294,6 +300,16 @@ Request JSON:
 
 - Sanitizes filename from title.
 - Writes `.md` file into configured `OBSIDIAN_NOTE_DIR` with collision detection.
+- Dictionary and business notes (`noteType`) are checked against the vault first: if one
+  exists the reply is `{"saved": false, "existing": {...}}` and nothing is written.
+  `"allowDuplicate": true` skips the check. An existing file is never overwritten.
+
+### `POST /api/existing-note`
+
+- Body `{"names": ["Boeing"], "url": "https://en.wikipedia.org/wiki/Boeing"}`; returns
+  `{"existing": {"title", "folder", "via", "alias"}}` or `{"existing": null}`.
+- "The whole vault" is the Obsidian vault (the folder with `.obsidian`) that holds the
+  configured note folders, or `/vault` in Docker, so Vault Root can stay a subfolder.
 
 ### `GET /api/wikipedia-suggest?q=<query>`
 
@@ -345,6 +361,7 @@ Request JSON:
 - `webapp/index.html` – tabbed web UI structure
 - `webapp/app.js` – frontend logic (YouTube + Wikipedia processing, OpenAI integration)
 - `webapp/styles.css` – UI styles
+- `lib/vault-index.js` – index of the vault's notes, for the existing-note check (read-only)
 - `scripts/fetch_transcript.py` – optional Python transcript utility (legacy)
 - `.env.example` – environment variable template
 - `Dockerfile` – container image definition (Node.js + Python)
