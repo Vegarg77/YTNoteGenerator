@@ -649,3 +649,16 @@ textarea::placeholder { color: #64748b; }
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
+
+/* ---- "already in your vault" cards ---- */
+.badge.exists {
+  color: #a5f3fc;
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(22, 78, 99, 0.35);
+}
+
+.job-footer .force-btn {
+  margin-right: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+}
