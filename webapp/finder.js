@@ -262,7 +262,9 @@ window.YTNGFinder = (function () {
         // name some other note goes by, and not a term that was unchecked before.
         const offered = c.match === "exact" && !c.similar && !skipped.has(c.key);
         return { ...c, skippedBefore: skipped.has(c.key), choice: null, offered, picked: offered };
-      })
+      }),
+      // Checked only when the note itself says it is about that article.
+      wordings: review.have.filter((h) => h.alias).map((h) => ({ ...h, picked: h.sure }))
     };
     el("finderMeta").textContent = [review.date, review.channel, note?.read ? "read" : ""].filter(Boolean).join(" · ");
     renderSummary();
@@ -363,11 +365,30 @@ window.YTNGFinder = (function () {
   function renderCandidates() {
     const holder = el("finderCandidates");
     holder.innerHTML = "";
-    if (!current.candidates.length) {
-      holder.appendChild(make("p", "muted", "No proper nouns here need a note."));
-      return;
-    }
+    if (!current.candidates.length) holder.appendChild(make("p", "muted", "No proper nouns here need a note."));
     current.candidates.forEach((c, index) => holder.appendChild(candidateRow(c, index)));
+    if (!current.wordings.length) return;
+    holder.appendChild(make("h3", "finder-subhead", "Add as an alias to a note you have"));
+    current.wordings.forEach((h, index) => holder.appendChild(wordingRow(h, index)));
+  }
+
+  function wordingRow(h, index) {
+    const row = make("div", "candidate");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = `finderWording${index}`;
+    box.checked = h.picked;
+    box.addEventListener("change", () => {
+      h.picked = box.checked;
+      renderDone();
+    });
+    const main = make("div", "candidate-main");
+    const label = make("label", "candidate-name", h.alias);
+    label.htmlFor = box.id;
+    main.append(label, make("span", "candidate-article", `→ ${h.note}`));
+    if (!h.sure) main.appendChild(make("span", "badge candidate-badge", "same title, check it"));
+    row.append(box, main);
+    return row;
   }
 
   // What was left out, so a wrong match is still noticeable.
@@ -386,7 +407,12 @@ window.YTNGFinder = (function () {
     const btn = el("finderDone");
     const count = current ? current.candidates.filter((c) => c.picked).length : 0;
     btn.disabled = !current;
-    btn.textContent = count ? `Pick ${plural(count, "term")} & next note` : "Done with this note & next";
+    const aliases = current ? current.wordings.filter((h) => h.picked).length : 0;
+    const steps = [
+      count ? `pick ${plural(count, "term")}` : "",
+      aliases ? `add ${aliases} alias${aliases === 1 ? "" : "es"}` : ""
+    ].filter(Boolean).join(", ");
+    btn.textContent = steps ? `${steps[0].toUpperCase()}${steps.slice(1)} & next note` : "Done with this note & next";
   }
 
   async function finishCurrent() {
@@ -409,6 +435,8 @@ window.YTNGFinder = (function () {
       renderDone();
       return;
     }
+    const wordings = review.wordings.filter((h) => h.picked).map((h) => h.name);
+    if (wordings.length) addWordings({ id, names: wordings });
     const upcoming = nextUnread(id);
     const note = state.notes.find((n) => n.id === id);
     if (note) note.read = true;
@@ -417,6 +445,32 @@ window.YTNGFinder = (function () {
     renderPicker();
     openNote(upcoming);
     el("finderReader").scrollIntoView({ block: "start" });
+  }
+
+  // Runs beside the reading: the server waits when one of the notes is being edited.
+  let adding = 0;
+  let addedLines = [];
+  async function addWordings(body) {
+    if (!adding) addedLines = [];
+    adding += 1;
+    showAdded();
+    try {
+      const { added, failed } = await api("POST", "/wordings", body);
+      for (const a of added) addedLines.push(`Added to ${a.note}: ${a.aliases.join(", ")}`);
+      for (const f of failed) addedLines.push(`Not added to ${f.note}: ${f.aliases.join(", ")} (${f.reason}).${body.id ? " Choose the video under Read to try again." : ""}`);
+    } catch (err) {
+      addedLines.push(`Aliases not added: ${err.message}`);
+    }
+    if (body.id) reviews.delete(body.id); // open it again to see what is still missing
+    adding -= 1;
+    showAdded();
+  }
+
+  function showAdded() {
+    const holder = el("finderAdded");
+    holder.innerHTML = "";
+    for (const line of addedLines) holder.appendChild(make("p", line.startsWith("Added") ? "" : "err", line));
+    if (adding) holder.appendChild(make("p", "", "Adding aliases to your notes…"));
   }
 
   // ---- generating ----
@@ -443,6 +497,11 @@ window.YTNGFinder = (function () {
         .filter(({ result }) => result.status === "fulfilled" && (result.value.existing || result.value.saveResult))
         .map(({ entry }) => entry.queueKey);
       if (finished.length) state = { ...state, ...await api("POST", "/queue-remove", { keys: finished }) };
+      // A term that turned out to have a note: that note gets the wordings instead.
+      const terms = results
+        .filter(({ entry, result }) => result.status === "fulfilled" && result.value.existing && entry.aliases?.length)
+        .map(({ entry }) => ({ url: entry.url, aliases: entry.aliases }));
+      if (terms.length) addWordings({ terms });
       reviews.clear(); // the vault has new notes: look again at what still needs one
     } catch (err) {
       showError(err);

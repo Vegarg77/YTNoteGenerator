@@ -251,6 +251,71 @@ test("server: linking a note keeps its scan and read mark; wordings from several
   }
 });
 
+test("sortNames: a note that exists is offered the wording it lacks, if it is about that article", async () => {
+  const offers = async (item, existing, links) => {
+    const { have } = await sorted([item], [existing], links);
+    return have.map((h) => [h.note, h.alias, h.sure]);
+  };
+  const jet = name("Boeing 9000 XL", "Boeing Company"); // a redirect to Boeing
+  assert.deepStrictEqual(await offers(jet, note("Boeing", { source: "en|boeing" })), [["Boeing", "Boeing 9000 XL", true]]);
+  assert.deepStrictEqual(await offers(jet, note("My planes", { source: "en|boeing" })), [["My planes", "Boeing 9000 XL", true]]);
+  // no source in the note: its title fits, but only the user can tell
+  assert.deepStrictEqual(await offers(jet, note("Boeing")), [["Boeing", "Boeing 9000 XL", false]]);
+  // it has the wording, in the singular, or as its title
+  for (const aliases of [["boeing 9000 xl"], ["Boeing‑9000 XL"]]) {
+    assert.deepStrictEqual(await offers(jet, note("Boeing", { source: "en|boeing", aliases })), [["Boeing", undefined, undefined]]);
+  }
+  assert.deepStrictEqual(await offers(name("Boeing 747s", "Boeing"), note("Boeing", { source: "en|boeing", aliases: ["Boeing 747"] })), [["Boeing", undefined, undefined]]);
+  assert.deepStrictEqual(await offers(name("Boeing"), note("Boeing", { source: "en|boeing" })), [["Boeing", undefined, undefined]]);
+  // too general, or a note about something else
+  assert.deepStrictEqual(await offers(name("Mercury", "Mercury (planet)"), note("Planet One", { source: "en|mercury (planet)" })), [["Planet One", undefined, undefined]]);
+  assert.deepStrictEqual(await offers(jet, note("Plane makers", { source: "en|airbus" }), [{ target: "Plane makers", text: "Boeing 9000 XL" }]), [["Plane makers", undefined, undefined]]);
+});
+
+test("server: finishing a video adds the checked wordings to existing notes, and only those", async () => {
+  const boeing = "---\naliases:\n  - \"Boeing Co\"\nlocation: [1, 2]\n---\n## Summary\nText.\n\n## References\n- https://en.wikipedia.org/wiki/Boeing\n";
+  const airbus = "---\naliases: []\n---\n## References\n- https://en.wikipedia.org/wiki/Airbus\n";
+  const summary = linked("aaaaaaaaaaa", "A Boeing 9000 XL, an Airbus 1 and a Seattle 5.");
+  const vault = finderVault({
+    "Unsorted/A.md": summary, "Dict/Boeing.md": boeing, "Dict/Airbus.md": airbus, "Dict/Seattle.md": "By hand."
+  });
+  const at = (rel) => path.join(vault.root, "v", rel);
+  const old = new Date(Date.now() - 60000);
+  for (const rel of ["Dict/Boeing.md", "Dict/Airbus.md", "Dict/Seattle.md"]) fs.utimesSync(at(rel), old, old);
+  const server = await vault.start();
+  try {
+    const [{ id }] = (await server.get("/api/term-finder")).notes;
+    await server.post("/api/term-finder/names", { id, names: [name("Boeing 9000 XL", "Boeing"), name("Airbus 1", "Airbus"), name("Seattle 5", "Seattle")] });
+    const { have } = await server.get(`/api/term-finder/note?id=${id}`);
+    assert.deepStrictEqual(have, [
+      { name: "Boeing 9000 XL", note: "Boeing", alias: "Boeing 9000 XL", sure: true },
+      { name: "Airbus 1", note: "Airbus", alias: "Airbus 1", sure: true },
+      { name: "Seattle 5", note: "Seattle", alias: "Seattle 5", sure: false }
+    ]);
+    await server.post("/api/term-finder/done", { id });
+    assert.strictEqual(fs.readFileSync(at("Dict/Boeing.md"), "utf8"), boeing, "nothing is written until asked");
+
+    const result = await server.post("/api/term-finder/wordings", { id, names: ["Boeing 9000 XL", "Not in this video"] });
+    assert.deepStrictEqual(result, { added: [{ note: "Boeing", aliases: ["Boeing 9000 XL"] }], failed: [] });
+    assert.strictEqual(fs.readFileSync(at("Dict/Boeing.md"), "utf8"), boeing.replace('Boeing Co"\n', 'Boeing Co"\n  - "Boeing 9000 XL"\n'));
+    assert.strictEqual(fs.readFileSync(at("Dict/Airbus.md"), "utf8"), airbus);
+
+    // again: it is there now, so it isn't offered and isn't added twice
+    assert.deepStrictEqual(await server.post("/api/term-finder/wordings", { id, names: ["Boeing 9000 XL"] }), { added: [], failed: [] });
+    assert.strictEqual((await server.get(`/api/term-finder/note?id=${id}`)).have[0].alias, undefined);
+
+    // a picked term that turned out to have a note; general words and unknown articles are dropped
+    const terms = [{ url: url("Airbus"), aliases: ["Airbus 1", "Mercury"] }, { url: url("Seattle"), aliases: ["Seattle 5"] }, { url: "x", aliases: ["y"] }];
+    assert.deepStrictEqual(await server.post("/api/term-finder/wordings", { terms }), { added: [{ note: "Airbus", aliases: ["Airbus 1"] }], failed: [] });
+    assert.strictEqual(fs.readFileSync(at("Dict/Airbus.md"), "utf8"), airbus.replace("aliases: []", 'aliases:\n  - "Airbus 1"'));
+    assert.strictEqual(fs.readFileSync(at("Dict/Seattle.md"), "utf8"), "By hand.");
+    assert.strictEqual(fs.readFileSync(at("Unsorted/A.md"), "utf8"), summary);
+  } finally {
+    await server.stop();
+    fs.rmSync(vault.root, { recursive: true });
+  }
+});
+
 test("server: scans saved by 1.13.0 carry over, also for notes linked since", async () => {
   const names = (...list) => list.map((n) => name(n));
   const same = "Ford and Dodge raced in Reno.";

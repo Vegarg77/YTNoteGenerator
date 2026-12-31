@@ -109,14 +109,21 @@ mention a term you picked, the wording of each one is added.
 - A wording is left out when Wikipedia uses it for something else, because an alias links in
   every note: "Johnson" for `Lyndon B. Johnson` (a list of people), "Mustang" for
   `Ford Mustang` (the horse).
-- Notes that already exist are never changed, so they don't gain aliases this way.
+- A note you already have can get the wording too. The finder lists those under **Add as an
+  alias to a note you have**, and the button adds the checked ones when you finish the video.
+  A wording is offered only for a note about the same Wikipedia article. It starts checked
+  when the note's References link to that article. When the note has no such link and only
+  its title matches, it starts unchecked.
+- Only the note's `aliases` property changes. A note that was edited in the last 10 seconds is
+  left until it is quiet, and one whose properties can't be read for certain is left alone.
+  The page says what was added and what wasn't.
 
 - A to Z is the order of Obsidian's file list ("File name (A to Z)"): numbers sort by value,
   and case doesn't count. You can work through the folder and the finder side by side.
 - Unsorted is the **Video Notes Path** itself, not its subfolders. Once a note is moved out
   it leaves the finder; its picked terms stay on the list.
-- Nothing is generated from a note you haven't gone through, and the finder never edits,
-  moves or files a note.
+- Nothing is generated from a note you haven't gone through. Apart from the aliases above,
+  the finder never edits a note, and it never moves or files one.
 - Names that already have a note anywhere in the vault are left out and listed under the
   candidates, as are names without a Wikipedia article, so a wrong match can be noticed.
 - An empty or unreadable AI reply is retried once, then reported by note title. That note
@@ -354,6 +361,9 @@ Request JSON:
   notes, names without an article.
 - `POST /api/term-finder/done` `{id, add, also, skip}` – mark a note read and pick its terms;
   `also` adds wordings to terms picked earlier.
+- `POST /api/term-finder/wordings` `{id, names}` or `{terms: [{url, aliases}]}` – add wordings
+  to notes that exist. The server works out the notes and aliases again and writes only what
+  it would offer itself. Returns `{added, failed}`.
 - `POST /api/term-finder/aliases` `{pairs: [{name, title, url}]}` – the alias each wording
   would give a note, or `""` and the reason. `url` is the Wikipedia link in the note. Nothing
   is written.
@@ -416,6 +426,7 @@ Request JSON:
 - `webapp/index.html` – tabbed web UI structure
 - `webapp/app.js` – frontend logic (YouTube + Wikipedia processing, OpenAI integration)
 - `webapp/styles.css` – UI styles
+- `lib/alias-writer.js` – adds aliases to an existing note; the only code that changes one
 - `lib/vault-index.js` – index of the vault's notes, for the existing-note check (read-only)
 - `lib/term-finder.js` – term finder: saved scans, matching names to notes and articles
 - `lib/video-note.js` – reads the video notes this app writes
