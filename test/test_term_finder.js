@@ -56,7 +56,7 @@ test("sortNames: an article without a note is a candidate", async () => {
   const { candidates, have, missing } = await sorted([name("Airbus", "Airbus", "business"), name("Zorp Quux")]);
   assert.deepStrictEqual(candidates, [{
     name: "Airbus", type: "business", match: "exact", key: "en|airbus", title: "Airbus", url: url("Airbus"),
-    description: "European aerospace corporation", extract: "Airbus is a thing.", aliases: []
+    description: "European aerospace corporation", extract: "Airbus is a thing.", names: ["Airbus"], aliases: []
   }]);
   assert.deepStrictEqual(have, []);
   assert.deepStrictEqual(missing, ["Zorp Quux"]);
@@ -103,6 +103,7 @@ test("sortNames: a shared name asks for a choice, a search hit is only a guess",
 test("sortNames: two names for one article make one candidate", async () => {
   const { candidates } = await sorted([name("Boeing"), name("Boeing Company")]);
   assert.deepStrictEqual(candidates.map((c) => c.name), ["Boeing"]);
+  assert.deepStrictEqual(candidates[0].names, ["Boeing", "Boeing Company"]);
   assert.deepStrictEqual(candidates[0].aliases, ["Boeing Company"]);
 });
 

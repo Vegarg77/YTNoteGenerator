@@ -3,7 +3,7 @@
 // its helpers (el, openaiText, withTimeout, runWikipediaItems). Matching, Wikipedia lookups
 // and saved state are on the server (lib/term-finder.js).
 window.YTNGFinder = (function () {
-  const { buildNameMessages, parseNames, plainSummary } = window.YTNGTerms;
+  const { buildNameMessages, parseNames, plainSummary, markTerms, termLook } = window.YTNGTerms;
 
   const SCAN_WORKERS = 8;
   const MAX_FAILURES_IN_A_ROW = 5; // a bad key or an outage: stop instead of failing 500 times
@@ -275,28 +275,52 @@ window.YTNGFinder = (function () {
     if (upcoming) fetchReview(upcoming).catch(() => {});
   }
 
-  // The summary as text, with the candidates' names marked where they first appear.
+  // Every name the scan found, highlighted wherever the summary has it. Each term has a look
+  // of its own, given out in reading order, and the lists beside the summary wear the same.
   function renderSummary() {
+    const terms = [
+      ...current.candidates.map((c) => c.names),
+      ...current.queued.map((c) => c.names),
+      ...current.have.map((h) => [h.name]),
+      ...current.missing.map((name) => [name])
+    ];
+    const blocks = plainSummary(current.summary).split(/\n+/).filter((b) => b.trim()).map((b) => b.replace(/^#{1,6}\s+/, ""));
+    const looks = new Map(); // term -> n
+    const draw = (parts) => parts.map((part) => {
+      if (part.term < 0) return part.text;
+      if (!looks.has(part.term)) looks.set(part.term, looks.size);
+      const mark = highlight(make("mark"), looks.get(part.term));
+      mark.append(...(part.parts ? draw(part.parts) : [part.text]));
+      return mark;
+    });
     const holder = el("finderSummary");
     holder.innerHTML = "";
-    const names = [...current.candidates, ...current.queued].map((c) => c.name).sort((a, b) => b.length - a.length);
-    const left = new Set(names.map((n) => n.toLowerCase()));
-    const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['‘’ʼ]").replace(/"/g, '["“”]').replace(/ /g, "\\s+");
-    const pattern = names.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map(escape).join("|")})(?![\\p{L}\\p{N}])`, "giu") : null;
-    for (const block of plainSummary(current.summary).split(/\n+/)) {
-      if (!block.trim()) continue;
+    for (const parts of markTerms(blocks, terms)) {
       const p = make("p");
-      const text = block.replace(/^#{1,6}\s+/, "");
-      let at = 0;
-      for (const m of pattern ? text.matchAll(pattern) : []) {
-        const key = m[0].replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").toLowerCase();
-        if (!left.delete(key)) continue;
-        p.append(text.slice(at, m.index), make("mark", "", m[0]));
-        at = m.index + m[0].length;
-      }
-      p.append(text.slice(at));
+      p.append(...draw(parts));
       holder.appendChild(p);
     }
+    current.looks = new Map(terms.flatMap((names, i) => (looks.has(i) ? names.map((name) => [name, looks.get(i)]) : [])));
+  }
+
+  function highlight(mark, n) {
+    const { hue, style } = termLook(n);
+    mark.className = `term term-${style}`;
+    mark.style.setProperty("--hue", hue);
+    mark.dataset.term = n;
+    return mark;
+  }
+
+  // `text` in the look `name` has in the summary; plain when the summary doesn't have it.
+  function termLabel(name, text = name) {
+    return current.looks.has(name) ? highlight(make("mark", "", text), current.looks.get(name)) : text;
+  }
+
+  // Pointing at a term, on either side, leaves only its own places highlighted.
+  function pointAt(event) {
+    const n = event.type === "pointerover" ? event.target.closest?.("mark.term")?.dataset.term : undefined;
+    el("finderSummary").classList.toggle("pointing", n !== undefined);
+    for (const mark of el("finderSummary").querySelectorAll("mark.term")) mark.classList.toggle("on", mark.dataset.term === n);
   }
 
   function candidateRow(c, index) {
@@ -309,7 +333,8 @@ window.YTNGFinder = (function () {
     row.appendChild(box);
 
     const main = make("div", "candidate-main");
-    const label = make("label", "candidate-name", c.name);
+    const label = make("label", "candidate-name");
+    label.append(termLabel(c.name));
     label.htmlFor = box.id;
     main.appendChild(label);
     if (c.title.toLowerCase() !== c.name.toLowerCase()) main.appendChild(make("span", "candidate-article", `→ ${c.title}`));
@@ -383,7 +408,8 @@ window.YTNGFinder = (function () {
       renderDone();
     });
     const main = make("div", "candidate-main");
-    const label = make("label", "candidate-name", h.alias);
+    const label = make("label", "candidate-name");
+    label.append(termLabel(h.name, h.alias));
     label.htmlFor = box.id;
     main.append(label, make("span", "candidate-article", `→ ${h.note}`));
     if (!h.sure) main.appendChild(make("span", "badge candidate-badge", "same title, check it"));
@@ -396,11 +422,14 @@ window.YTNGFinder = (function () {
     const holder = el("finderRest");
     holder.innerHTML = "";
     const line = (label, items) => {
-      if (items.length) holder.appendChild(make("p", "", `${label} (${items.length}): ${items.join(", ")}`));
+      if (!items.length) return;
+      const p = make("p", "", `${label} (${items.length}): `);
+      items.forEach(([name, note], i) => p.append(i ? ", " : "", termLabel(name), note ? ` → ${note}` : ""));
+      holder.appendChild(p);
     };
-    line("Already picked", current.queued.map((c) => c.name));
-    line("You have notes for", current.have.map((h) => (h.note.toLowerCase() === h.name.toLowerCase() ? h.name : `${h.name} → ${h.note}`)));
-    line("No Wikipedia article", current.missing);
+    line("Already picked", current.queued.map((c) => [c.name]));
+    line("You have notes for", current.have.map((h) => [h.name, h.note.toLowerCase() === h.name.toLowerCase() ? "" : h.note]));
+    line("No Wikipedia article", current.missing.map((name) => [name]));
   }
 
   function renderDone() {
@@ -511,6 +540,8 @@ window.YTNGFinder = (function () {
     }
   }
 
+  el("finderReader").addEventListener("pointerover", pointAt);
+  el("finderReader").addEventListener("pointerleave", pointAt);
   el("finderScan").addEventListener("click", () => runScan().catch(showError));
   el("finderStop").addEventListener("click", () => scan?.ctrl.abort());
   el("finderGenerate").addEventListener("click", generate);

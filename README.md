@@ -94,12 +94,15 @@ summary they came from, so they can be generated together.
 
 1. **Scan** the notes that haven't been scanned: the next 1 (for a quick test), 10 or
    50, or all of them, A to Z by file name. Each takes one short AI call over its whole
-   summary. New videos need no scan, because the tagging call lists their names too. A scan can be stopped and picked up again.
+   summary. New videos need no scan, because the tagging call lists their names too. A scan
+   can be stopped and picked up again.
 2. **Read** one summary at a time, A to Z. Each candidate shows its Wikipedia article
    (description and opening lines) and a suggested type, term or business. Uncheck what you
    don't want, then **Pick … & next note**. A sure match starts checked. Three kinds start
    unchecked: a search guess, a name another of your notes goes by, and a term you unchecked
-   in an earlier note.
+   in an earlier note. Every name the scan found is highlighted wherever the summary has it.
+   Each term has its own color, and the lists beside the summary show it in the same one.
+   Point at a term on either side to see only its places.
 3. **Generate** everything you picked at once. Terms that fail stay on the list.
 
 The note gets Wikipedia's title, and the words your summaries use for it become aliases, so
