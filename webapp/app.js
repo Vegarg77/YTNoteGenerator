@@ -561,6 +561,13 @@ async function findExistingForJob({ entry, source, claims, panel, signal }) {
   }
 }
 
+// The last line of a finished item. It never says "ready" when the file wasn't written: the
+// markdown is still in the output box, so it points at Copy Markdown.
+function finishPanel(panel, saveResult, readyText) {
+  if (saveResult) panel.setProgress("Done", 100, readyText);
+  else panel.setProgress("Done — SAVE FAILED", 100, "Note not written; use Copy Markdown below");
+}
+
 async function saveNoteToServer({ markdown, noteTitle, noteType, sourceUrl, allowDuplicate, names }) {
   const resp = await fetch("/api/save-note", {
     method: "POST",
@@ -995,13 +1002,7 @@ async function processVideo({ apiKey, model, videoUrl, panel, signal }) {
     panel.appendLog(`Note save failed: ${reason}`);
   }
 
-  // honest completion: don't say "Note ready" when the file never landed —
-  // the markdown still exists in the output box, so point at Copy Markdown.
-  if (saveResult) {
-    panel.setProgress("Done", 100, "Note ready");
-  } else {
-    panel.setProgress("Done — SAVE FAILED", 100, "Note not written; use Copy Markdown below");
-  }
+  finishPanel(panel, saveResult, "Note ready");
   return { markdown, sourceUrl: meta.url || videoUrl, saveResult, title: meta.title };
 }
 
@@ -1235,7 +1236,7 @@ ${extract.slice(0, 180000)}`
     panel.appendLog(`Note save failed: ${saveErr?.message || "Unknown save error"}`);
   }
 
-  panel.setProgress("Done", 100, "Dictionary note ready");
+  finishPanel(panel, saveResult, "Dictionary note ready");
   return { markdown, sourceUrl: articleUrl, saveResult, title: articleTitle, itemType: "dictionary" };
 }
 
@@ -1376,7 +1377,7 @@ ${extract.slice(0, 180000)}`
     panel.appendLog(`Note save failed: ${saveErr?.message || "Unknown save error"}`);
   }
 
-  panel.setProgress("Done", 100, "Business note ready");
+  finishPanel(panel, saveResult, "Business note ready");
   return { markdown, sourceUrl: articleUrl, saveResult, title: articleTitle, itemType: "business" };
 }
 
@@ -1919,14 +1920,16 @@ function finalizeRunResults(results, panels, mode) {
   copyBtn.disabled = false;
   if (successful[0]?.sourceUrl) openSource.href = successful[0].sourceUrl;
   const parts = [];
-  if (successful.length) parts.push(`${successful.length} succeeded`);
+  const saved = successful.filter((item) => item.saveResult).length;
+  const unsaved = successful.length - saved;
+  if (saved) parts.push(`${saved} succeeded`);
+  if (unsaved) parts.push(`${unsaved} not saved`);
   if (existing) parts.push(`${existing} already in your vault`);
   if (failed) parts.push(`${failed} failed`);
   if (cancelled) parts.push(`${cancelled} cancelled`);
   statusEl.textContent = `Done (${parts.join(", ")})`;
 
-  const allSaved = successful.every((item) => item.saveResult);
-  copyStatus.textContent = allSaved
+  copyStatus.textContent = !unsaved
     ? `Saved ${successful.length} note${successful.length === 1 ? "" : "s"} to disk.`
     : "Some notes could not be saved to disk (all successful notes are still available in the UI).";
 }
