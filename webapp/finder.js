@@ -152,8 +152,8 @@ window.YTNGFinder = (function () {
       inputErr.textContent = "Please set your OpenAI API key in Settings (gear icon).";
       return;
     }
-    const count = el("finderScanCount").value;
-    const todo = unscanned().slice(0, count === "all" ? undefined : Number(count));
+    // 1 when the page is still an older one, with a choice that is gone
+    const todo = unscanned().slice(0, Number(el("finderScanCount").value) || 1);
     if (!todo.length) return;
 
     const ctrl = new AbortController();
