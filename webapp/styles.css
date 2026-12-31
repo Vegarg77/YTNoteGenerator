@@ -740,6 +740,8 @@ select {
 .candidate-about a { color: var(--accent); }
 .candidate-type { padding: 5px 8px; font-size: 13px; flex-shrink: 0; }
 
+.finder-subhead { margin: 18px 0 2px; font-size: 14px; }
+
 .finder-rest { margin-top: 12px; }
 
 @media (max-width: 720px) {

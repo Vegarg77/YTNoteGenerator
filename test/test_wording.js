@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { judgeWordings } = require("../lib/wording");
+const { articleKey } = require("../lib/vault-index");
 const { wikiArticleUrl } = require("../lib/wiki");
 
 // What English Wikipedia answered for these names on 2026-12-30: the article a name leads
@@ -21,7 +22,7 @@ const lookup = async () => (title) => {
   return to === "*" ? { url: wikiArticleUrl(title), disambiguation: true } : { url: wikiArticleUrl(to.split("#")[0]) + (to.includes("#") ? `#${to.split("#")[1].replace(/ /g, "_")}` : "") };
 };
 async function aliasOf(name, title, url = wikiArticleUrl(title)) {
-  return (await judgeWordings([{ name, title, url }], lookup))[0].alias;
+  return (await judgeWordings([{ name, title, key: articleKey(url) }], lookup))[0].alias;
 }
 
 test("wordings that become aliases", async () => {
