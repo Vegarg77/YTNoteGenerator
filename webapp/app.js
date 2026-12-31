@@ -1046,10 +1046,12 @@ function resolveWikipediaSource(term, wikiData) {
   };
 }
 
-// The article's other names, then the words the video summaries use for it (term finder).
+// The article's other names, then the words the video summaries use for it (term finder),
+// without the ones AutoBacklink reads from the title: a note saved as "UK (United Kingdom)"
+// needs no alias "UK".
 function noteAliases(source, entry) {
-  const title = source.noteTitle.toLowerCase();
-  return [...source.aliases, ...(entry.aliases || []).filter((alias) => alias.toLowerCase() !== title)];
+  const note = { title: window.YTNGLinkNames.fileTitle(source.noteTitle) };
+  return [...source.aliases, ...(entry.aliases || [])].filter((alias) => !window.YTNGLinkNames.answersTo(note, alias));
 }
 
 // A queued term that turns out to be a disambiguation page cannot become a note — the

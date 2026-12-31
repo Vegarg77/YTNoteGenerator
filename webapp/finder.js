@@ -14,6 +14,7 @@ window.YTNGFinder = (function () {
   let openRequest = 0;
   let scan = null; // { ctrl } while a scan runs
   let generating = false;
+  let resetting = false;
   const later = new Set(); // "Come back later", until the page is reloaded
   const reviews = new Map(); // id -> promise of a review (the next note is fetched early)
 
@@ -69,9 +70,10 @@ window.YTNGFinder = (function () {
       ? `${plural(state.notes.length, "video note")} in ${state.folder}: ${toScan} not scanned, ` +
         `${unread().length} to read, ${state.notes.length - toScan - unread().length} read`
       : `No video notes in ${state.folder}. The finder reads the Video Notes Path from Settings.`;
-    el("finderScan").disabled = Boolean(scan) || !toScan;
+    el("finderScan").disabled = Boolean(scan) || resetting || !toScan;
     el("finderScan").textContent = scan ? "Scanning…" : "Scan";
     el("finderStop").hidden = !scan;
+    el("finderReset").disabled = Boolean(scan) || resetting || toScan === state.notes.length;
   }
 
   function renderQueue() {
@@ -140,7 +142,7 @@ window.YTNGFinder = (function () {
   }
 
   async function runScan() {
-    if (scan) return;
+    if (scan || resetting) return;
     inputErr.textContent = "";
     const apiKey = (appSettings.OPENAI_API_KEY || "").trim();
     const model = (appSettings.OPENAI_MODEL || "").trim();
@@ -200,6 +202,32 @@ window.YTNGFinder = (function () {
     el("finderScanStatus").textContent += stoppedBy || (ctrl.signal.aborted ? ". Stopped." : ". Done.");
     if (failed) el("finderScanStatus").textContent += " Notes that failed stay unscanned; scan again to retry them.";
     await refresh();
+  }
+
+  // Every scan cost an AI call, so a stray click only opens the question. Changes no note.
+  async function resetScans() {
+    const count = state.notes.length - unscanned().length;
+    if (scan || resetting || !count) return;
+    const picks = state.queue.length;
+    if (!window.confirm(
+      `Reset the scans of ${plural(count, "note")}?\n\n` +
+      `${count === 1 ? "It goes" : "They go"} back to not scanned and not read. Scanning again takes one short AI call per note.\n\n` +
+      `Your vault isn't changed${picks ? `, and ${picks === 1 ? "the picked term stays" : `the ${picks} picked terms stay`} in the list` : ""}.`
+    )) return;
+    inputErr.textContent = "";
+    resetting = true;
+    renderCounts();
+    try {
+      const { reset } = await api("POST", "/reset", {});
+      reviews.clear();
+      later.clear();
+      openNote("");
+      el("finderScanErrors").innerHTML = "";
+      el("finderScanStatus").textContent = `Reset ${plural(reset, "note")}.`;
+    } finally {
+      resetting = false;
+      await refresh();
+    }
   }
 
   // ---- reading ----
@@ -544,6 +572,7 @@ window.YTNGFinder = (function () {
   el("finderReader").addEventListener("pointerleave", pointAt);
   el("finderScan").addEventListener("click", () => runScan().catch(showError));
   el("finderStop").addEventListener("click", () => scan?.ctrl.abort());
+  el("finderReset").addEventListener("click", () => resetScans().catch(showError));
   el("finderGenerate").addEventListener("click", generate);
   el("finderDone").addEventListener("click", finishCurrent);
   el("finderLater").addEventListener("click", () => {

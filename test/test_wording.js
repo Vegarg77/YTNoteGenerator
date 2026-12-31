@@ -14,6 +14,7 @@ const LEADS_TO = {
   "Cadillac 60 Special": "Cadillac Sixty Special", "Mustang": "Mustang", "Corvette": "Corvette",
   "Congress": "Congress", "AI Mode": "AI Mode", "Anti-Gravity": "Anti-gravity", "January 6th": "January 6",
   "Mach 1": "*", "Hemi": "*", "EVE": "*", "Opus 5": "*", "Johnson": "*", "Hollywood": "*", "Crickets": "*",
+  "UK": "United Kingdom", "U.K.": "United Kingdom", "United Kingdom": "United Kingdom", "Trump": "Donald Trump",
   "The Crickets": "The Crickets", "Beatles": "The Beatles", "PBX": "Business telephone system#Private branch exchange"
 };
 const lookup = async () => (title) => {
@@ -39,8 +40,8 @@ test("wordings that become aliases", async () => {
   // written the way note titles are; "the" goes unless the bare word is something else
   assert.strictEqual(await aliasOf("deviated septum", "Nasal septum deviation"), "Deviated septum");
   assert.strictEqual(await aliasOf("protein synthesis", "Protein biosynthesis"), "Protein synthesis");
-  assert.strictEqual(await aliasOf("the Beatles", "Beatles (band)", wikiArticleUrl("The Beatles")), "Beatles");
-  assert.strictEqual(await aliasOf("the Crickets", "Crickets (band)", wikiArticleUrl("The Crickets")), "The Crickets");
+  assert.strictEqual(await aliasOf("the Beatles", "Fab Four", wikiArticleUrl("The Beatles")), "Beatles");
+  assert.strictEqual(await aliasOf("the Crickets", "Buddy Holly's band", wikiArticleUrl("The Crickets")), "The Crickets");
   // a file name can't hold the slash, so the title alone wouldn't link it
   assert.strictEqual(await aliasOf("Chevrolet C/K", "Chevrolet C/K"), "Chevrolet C/K");
 });
@@ -55,6 +56,17 @@ test("wordings that are too general, or name something else", async () => {
     ["Chevy Cheyenne", "Chevrolet C/K"], ["Cadillac 60 Special", "Cadillac Series 60"],
     ["the jet maker", "Airbus"], ["1944", "World War II"], ["", "Airbus"]
   ]) assert.strictEqual(await aliasOf(name, title), "", name);
+});
+
+test("no alias that the title links already without its parentheses", async () => {
+  const uk = wikiArticleUrl("United Kingdom");
+  const about = (name) => aliasOf(name, "UK (United Kingdom)", uk);
+  assert.strictEqual(await about("UK"), "");
+  assert.strictEqual(await about("the UK"), "");
+  assert.strictEqual(await about("United Kingdom"), "United Kingdom"); // the plugin doesn't read this from the title
+  assert.strictEqual(await about("U.K."), "U.K.");
+  assert.strictEqual(await aliasOf("Trump", "Trump (Donald Trump)", wikiArticleUrl("Donald Trump")), "");
+  assert.strictEqual(await aliasOf("the Beatles", "Beatles (band)", wikiArticleUrl("The Beatles")), "");
 });
 
 test("no alias that repeats the title; sections and undecided articles", async () => {

@@ -242,10 +242,12 @@ test("server: linking a note keeps its scan and read mark; wordings from several
     assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned, n.read]), [["A", true, true], ["B", true, true]]);
 
     const { pairs } = await server.post("/api/term-finder/aliases", { pairs: [
-      { name: "Boeing 9000 XL", title: "Boeing", url: url("Boeing") }, { name: "Mercury", title: "Mercury (planet)" }
+      { name: "Boeing 9000 XL", title: "Boeing", url: url("Boeing") }, { name: "Mercury", title: "Planet One", url: url("Mercury (planet)") },
+      { name: "Mercury", title: "Mercury (planet)" }
     ] });
-    assert.deepStrictEqual(pairs.map((p) => p.alias), ["Boeing 9000 XL", ""]);
+    assert.deepStrictEqual(pairs.map((p) => p.alias), ["Boeing 9000 XL", "", ""]);
     assert.match(pairs[1].reason, /too general/);
+    assert.match(pairs[2].reason, /title/);
   } finally {
     await server.stop();
     fs.rmSync(vault.root, { recursive: true });
@@ -359,6 +361,56 @@ test("server: scans saved by 1.13.0 carry over, also for notes linked since", as
     await server.stop();
     server = await vault.start();
     assert.deepStrictEqual(await seen(), expected);
+  } finally {
+    await server.stop();
+    fs.rmSync(vault.root, { recursive: true });
+  }
+});
+
+test("server: a reset forgets the scans in the folder and nothing else", async () => {
+  const text = linked("aaaaaaaaaaa", "Airbus and Zorp.");
+  const pick = { key: "en|airbus", title: "Airbus", url: url("Airbus"), type: "business" };
+  const store = {
+    version: 2,
+    notes: {
+      "yt:aaaaaaaaaaa": { names: [name("Airbus")], read: "2026-12-30T00:00:00.000Z" },
+      "yt:bbbbbbbbbbb": { names: [] },
+      "yt:ccccccccccc": { names: [name("Boeing")] } // sorted into another folder
+    },
+    queue: [pick],
+    skipped: { "en|boeing": 1 }
+  };
+  const vault = finderVault({
+    "Unsorted/A.md": text, "Unsorted/B.md": linked("bbbbbbbbbbb", "Nothing."), "Unsorted/D.md": linked("ddddddddddd", "New."),
+    "Cars/C.md": linked("ccccccccccc", "Boeing.")
+  }, store);
+  const server = await vault.start();
+  const state = async () => (await server.get("/api/term-finder")).notes.map((n) => [n.title, n.scanned, n.read]);
+  try {
+    const before = [["A", true, true], ["B", true, false], ["D", false, false]];
+    assert.deepStrictEqual(await state(), before);
+
+    // a file that can't be written: nothing is lost, in the file or in the app
+    fs.mkdirSync(`${vault.file}.tmp`);
+    await assert.rejects(server.post("/api/term-finder/reset", {}), /Can't save/);
+    assert.deepStrictEqual(await state(), before);
+    assert.deepStrictEqual(vault.read(), store);
+    fs.rmdirSync(`${vault.file}.tmp`);
+
+    assert.deepStrictEqual(await server.post("/api/term-finder/reset", {}), { reset: 2 });
+    assert.deepStrictEqual(await state(), [["A", false, false], ["B", false, false], ["D", false, false]]);
+    assert.deepStrictEqual(vault.read(), { ...store, notes: { "yt:ccccccccccc": store.notes["yt:ccccccccccc"] } });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(`${vault.file}.before-reset`, "utf8")), store);
+    assert.strictEqual(fs.readFileSync(path.join(vault.dir, "A.md"), "utf8"), text);
+
+    // a page that still shows the old scan can't bring half of it back
+    await assert.rejects(server.post("/api/term-finder/done", { id: "yt:aaaaaaaaaaa", add: [pick] }), /hasn't been scanned/);
+    // nothing to reset: the copy stays
+    assert.deepStrictEqual(await server.post("/api/term-finder/reset", {}), { reset: 0 });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(`${vault.file}.before-reset`, "utf8")), store);
+
+    await server.post("/api/term-finder/names", { id: "yt:aaaaaaaaaaa", names: [name("Airbus")] });
+    assert.deepStrictEqual((await state())[0], ["A", true, false]);
   } finally {
     await server.stop();
     fs.rmSync(vault.root, { recursive: true });

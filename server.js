@@ -96,6 +96,7 @@ const TERM_FINDER_ROUTES = {
   "POST /api/term-finder/aliases": (appCfg, { body, signal }) => termFinder.aliasesForPairs(body.pairs, signal),
   "POST /api/term-finder/wordings": (appCfg, { body, signal }) => termFinder.addWordings(appCfg, body, signal),
   "POST /api/term-finder/done": (appCfg, { body }) => termFinder.finishNote(body.id, body),
+  "POST /api/term-finder/reset": (appCfg) => termFinder.resetScans(appCfg),
   "POST /api/term-finder/queue-remove": (appCfg, { body }) => termFinder.removeFromQueue(body.keys)
 };
 
