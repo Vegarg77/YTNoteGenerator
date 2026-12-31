@@ -678,6 +678,8 @@ select {
 
 .finder-counts { font-size: 14px; }
 .finder-scan-row { margin-top: 4px; }
+/* small, and away from Scan */
+.finder-reset { margin-left: auto; padding: 5px 10px; font-size: 12px; }
 .finder-queue { max-height: 180px; overflow: auto; }
 
 .finder-errors {
@@ -703,8 +705,12 @@ select {
 .finder-summary { font-size: 16px; line-height: 1.65; }
 .finder-summary p { margin-bottom: 14px; }
 
-/* One look for each term of a note: --hue and one of four styles (termLook in terms.js). */
+/* One look for each term of a note: --hue and one of four styles (termLook in terms.js).
+   The page is dark, so a fill is light with dark text on it, and a line goes with light
+   text. Every pairing has a contrast of at least 7:1, text on fill and fill on page. */
 mark.term {
+  --line: oklch(0.8 0.13 var(--hue));
+  --tint: oklch(0.9 0.07 var(--hue));
   padding: 1px 3px;
   border-radius: 4px;
   color: inherit;
@@ -712,11 +718,20 @@ mark.term {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-mark.term-0 { background: oklch(0.82 0.14 var(--hue)); color: #0b1121; }
-mark.term-1 { background: oklch(0.42 0.13 var(--hue)); color: #fff; }
-mark.term-2 { box-shadow: inset 0 0 0 2px oklch(0.75 0.15 var(--hue)); }
-mark.term-3 { box-shadow: inset 0 -3px oklch(0.75 0.15 var(--hue)); border-radius: 0; }
+mark.term-0 { background: oklch(0.87 0.11 var(--hue)); color: #0b1121; }
+mark.term-1 { background: oklch(0.75 0.14 var(--hue)); color: #0b1121; }
+mark.term-2 { box-shadow: inset 0 0 0 2px var(--line); color: var(--tint); }
+mark.term-3 { box-shadow: inset 0 -3px var(--line); color: var(--tint); border-radius: 0; }
+/* a term inside a longer one that is filled ("Ferrari" in "Enzo Ferrari") */
+:is(mark.term-0, mark.term-1) :is(mark.term-2, mark.term-3) {
+  --line: oklch(0.38 0.12 var(--hue));
+  --tint: #0b1121;
+}
 .finder-summary.pointing mark.term:not(.on) { background: none; box-shadow: none; color: inherit; }
+.finder-summary.pointing mark.term:not(.on) mark.on {
+  --line: oklch(0.8 0.13 var(--hue));
+  --tint: oklch(0.9 0.07 var(--hue));
+}
 
 .candidate {
   display: flex;

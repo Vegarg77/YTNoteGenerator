@@ -3,7 +3,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { addAliases, addNames, hasName } = require("../lib/alias-writer");
+const { addAliases, addNames } = require("../lib/alias-writer");
 
 test("addNames: only the aliases property changes", () => {
   const cases = [
@@ -37,12 +37,6 @@ test("addNames: a property it can't read for certain is refused", () => {
     "---\nJust a line across the page.\n---\nText", // not properties
     "---\ndate: 1\n"                                // never closed
   ]) assert.throws(() => addNames(text, ["N"]), /propert/, text);
-});
-
-test("hasName: case, quotes, hyphens and a plural are the same name", () => {
-  const note = { title: "Abrams tank", aliases: ["Sagan’s number", "F-16"] };
-  for (const name of ["abrams tank", "Abrams tanks", "Sagan's number", "f 16"]) assert.ok(hasName(note, name), name);
-  for (const name of ["Abrams", "F-15", "Abrams tank destroyer"]) assert.ok(!hasName(note, name), name);
 });
 
 const NOTE = "---\naliases: []\n---\nBody\n";

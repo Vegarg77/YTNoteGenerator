@@ -112,6 +112,9 @@ mention a term you picked, the wording of each one is added.
 - A wording is left out when Wikipedia uses it for something else, because an alias links in
   every note: "Johnson" for `Lyndon B. Johnson` (a list of people), "Mustang" for
   `Ford Mustang` (the horse).
+- A name that AutoBacklink reads from the title is left out as well: it matches
+  `UK (United Kingdom)` on "UK", so only "United Kingdom" needs an alias. The same goes for
+  plurals, and for the names that new notes get from their Wikipedia article.
 - A note you already have can get the wording too. The finder lists those under **Add as an
   alias to a note you have**, and the button adds the checked ones when you finish the video.
   A wording is offered only for a note about the same Wikipedia article. It starts checked
@@ -131,6 +134,10 @@ mention a term you picked, the wording of each one is added.
   candidates, as are names without a Wikipedia article, so a wrong match can be noticed.
 - An empty or unreadable AI reply is retried once, then reported by note title. That note
   stays unscanned. Five failures in a row stop the scan.
+- **Reset scans** puts every note in the folder back to not scanned and not read, for running
+  the finder on the same notes again. It asks first, and it can't be used while a scan runs.
+  Picked terms stay in the list, terms you unchecked stay unchecked, and no note is changed.
+  The scans as they were are kept as `term-finder.json.before-reset`, until the next reset.
 - Results are kept in `term-finder.json` next to the settings file (in Docker, the mounted
   `/app/config`). A note is recognized by its video link, so renaming, moving, linking or
   editing it doesn't lose the scan. Two notes on the same video count as one.
@@ -430,6 +437,7 @@ Request JSON:
 - `webapp/app.js` – frontend logic (YouTube + Wikipedia processing, OpenAI integration)
 - `webapp/styles.css` – UI styles
 - `lib/alias-writer.js` – adds aliases to an existing note; the only code that changes one
+- `webapp/link-names.js` – which names AutoBacklink links to a note by itself (browser and server)
 - `lib/vault-index.js` – index of the vault's notes, for the existing-note check (read-only)
 - `lib/term-finder.js` – term finder: saved scans, matching names to notes and articles
 - `lib/video-note.js` – reads the video notes this app writes
