@@ -110,8 +110,13 @@ AutoBacklink can link them: "Galaxie 500 XL" on the note `Ford Galaxie`. If seve
 mention a term you picked, the wording of each one is added.
 
 - A wording is left out when Wikipedia uses it for something else, because an alias links in
-  every note: "Johnson" for `Lyndon B. Johnson` (a list of people), "Mustang" for
-  `Ford Mustang` (the horse).
+  every note: "Johnson" for `Lyndon B. Johnson` (a list of people).
+- When such a wording is a part of the title, and the summary never uses the full name, it goes
+  in the title instead: `Colonia (Colonia del Sacramento)`, `Damen (Damen Group)`,
+  `Mustang (Ford Mustang)`, with the full name as an alias. AutoBacklink then links the short
+  name after checking the context. "Port of Colonia" and the like count as "Colonia".
+  These keep Wikipedia's title: people, articles whose title has parentheses already, short
+  names that can only mean this article (they become an alias), and notes you already have.
 - A name that AutoBacklink reads from the title is left out as well: it matches
   `UK (United Kingdom)` on "UK", so only "United Kingdom" needs an alias. The same goes for
   plurals, and for the names that new notes get from their Wikipedia article.

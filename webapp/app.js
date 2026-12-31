@@ -1046,6 +1046,17 @@ function resolveWikipediaSource(term, wikiData) {
   };
 }
 
+// The term finder's title for something the videos call by a short name that can mean other
+// things too: "Colonia (Colonia del Sacramento)", with the full name as an alias. A person's
+// note keeps the article's title, and so does one that has a short title already ("ICC (…)").
+function useShortTitle(source, entry, wikiData) {
+  if (wikiData?.person || wikiData?.sectionTitle || source.noteTitle !== source.articleTitle) return;
+  const title = window.YTNGLinkNames.shortTitle(entry.short, source.articleTitle);
+  if (!title) return;
+  source.noteTitle = title;
+  source.aliases = [source.articleTitle, ...source.aliases];
+}
+
 // The article's other names, then the words the video summaries use for it (term finder),
 // without the ones AutoBacklink reads from the title: a note saved as "UK (United Kingdom)"
 // needs no alias "UK".
@@ -1122,6 +1133,7 @@ async function processWikipediaTerm({ apiKey, model, entry, panel, signal, claim
   }
   throwIfCancelled(signal);
   const source = resolveWikipediaSource(term, wikiData);
+  useShortTitle(source, entry, wikiData);
   const articleTitle = source.articleTitle;
   const articleUrl = source.sourceUrl;
   const extract = source.extract;
@@ -1258,6 +1270,7 @@ async function processWikipediaBusiness({ apiKey, model, entry, panel, signal, c
   }
   throwIfCancelled(signal);
   const source = resolveWikipediaSource(term, wikiData);
+  useShortTitle(source, entry, wikiData);
   const articleTitle = source.articleTitle;
   const articleUrl = source.sourceUrl;
   const extract = source.extract;
