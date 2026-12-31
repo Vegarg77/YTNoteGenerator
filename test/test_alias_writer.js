@@ -13,6 +13,7 @@ test("addNames: only the aliases property changes", () => {
     ["---\naliases: []\ndate: 2026-01-01\n---\n", "---\naliases:\n  - \"N: 1\"\ndate: 2026-01-01\n---\n"],
     ["---\naliases:\n---\nBody", "---\naliases:\n  - \"N: 1\"\n---\nBody"],
     ["---\naliases: [A, \"b, c\"]\n---\nBody", "---\naliases: [A, \"b, c\", \"N: 1\"]\n---\nBody"],
+    ["---\naliases: [\"a]b\"]\n---\nBody", "---\naliases: [\"a]b\", \"N: 1\"]\n---\nBody"],
     ["---\n# mine\ndate: 1\nnested:\n  a: 1\n---\n---\nBody", "---\n# mine\ndate: 1\nnested:\n  a: 1\naliases:\n  - \"N: 1\"\n---\n---\nBody"],
     ["No properties.\n---\n", "---\naliases:\n  - \"N: 1\"\n---\nNo properties.\n---\n"],
     ["", "---\naliases:\n  - \"N: 1\"\n---\n"],
@@ -118,6 +119,21 @@ test("addAliases: an edit that lands during the write is kept, and gets the alia
     } finally {
       note.done();
     }
+  }
+});
+
+test("addAliases: a note that is being edited doesn't hold up another", async () => {
+  const [busy, quiet] = [tempNote(NOTE, 0), tempNote()];
+  try {
+    const order = [];
+    await Promise.all([
+      addAliases(busy.file, ["N"], yes, { quietMs: 400 }).then(() => order.push("busy")),
+      addAliases(quiet.file, ["N"], yes, { quietMs: 400 }).then(() => order.push("quiet"))
+    ]);
+    assert.deepStrictEqual(order, ["quiet", "busy"]);
+  } finally {
+    busy.done();
+    quiet.done();
   }
 });
 
