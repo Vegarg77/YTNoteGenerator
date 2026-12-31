@@ -4,6 +4,7 @@
 // and saved state are on the server (lib/term-finder.js).
 window.YTNGFinder = (function () {
   const { buildNameMessages, parseNames, plainSummary, markTerms, termLook } = window.YTNGTerms;
+  const { shortTitle } = window.YTNGLinkNames;
 
   const SCAN_WORKERS = 8;
   const MAX_FAILURES_IN_A_ROW = 5; // a bad key or an outage: stop instead of failing 500 times
@@ -81,7 +82,8 @@ window.YTNGFinder = (function () {
     holder.innerHTML = "";
     if (!state.queue.length) holder.appendChild(make("span", "muted", "None yet. They stay here until you generate them."));
     for (const item of state.queue) {
-      const chip = make("span", "chip", item.type === "business" ? `${item.title} (business)` : item.title);
+      const title = shortTitle(item.short, item.title) || item.title;
+      const chip = make("span", "chip", item.type === "business" ? `${title} (business)` : title);
       const remove = make("button", "chip-remove", "×");
       remove.type = "button";
       remove.disabled = generating;
@@ -365,7 +367,7 @@ window.YTNGFinder = (function () {
     label.append(termLabel(c.name));
     label.htmlFor = box.id;
     main.appendChild(label);
-    if (c.title.toLowerCase() !== c.name.toLowerCase()) main.appendChild(make("span", "candidate-article", `→ ${c.title}`));
+    if (c.title.toLowerCase() !== c.name.toLowerCase()) main.appendChild(make("span", "candidate-article", `→ ${shortTitle(c.short, c.title) || c.title}`));
     for (const text of [
       c.match === "guess" ? "best guess" : "",
       c.similar ? `you have "${c.similar}"` : "",
@@ -482,8 +484,8 @@ window.YTNGFinder = (function () {
     try {
       const saved = await api("POST", "/done", {
         id,
-        add: picked.map((c) => ({ title: (c.choice || c).title, url: (c.choice || c).url, type: c.type, aliases: c.aliases })),
-        also: review.queued.map((c) => ({ key: c.key, aliases: c.aliases })),
+        add: picked.map((c) => ({ title: (c.choice || c).title, url: (c.choice || c).url, type: c.type, aliases: c.aliases, short: (c.choice || c).short })),
+        also: review.queued.map((c) => ({ key: c.key, aliases: c.aliases, short: c.short })),
         skip: review.candidates.filter((c) => c.offered && !c.picked).map((c) => c.key)
       });
       state = { ...state, ...saved };
@@ -545,7 +547,7 @@ window.YTNGFinder = (function () {
     renderQueue();
     try {
       const items = state.queue.map((item) => ({
-        entry: { title: item.title, url: item.url, queueKey: item.key, aliases: item.aliases },
+        entry: { title: item.title, url: item.url, queueKey: item.key, aliases: item.aliases, short: item.short },
         itemType: item.type === "business" ? "business" : "dictionary"
       }));
       const results = await runWikipediaItems(items) || [];

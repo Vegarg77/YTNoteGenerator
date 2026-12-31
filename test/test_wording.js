@@ -13,6 +13,7 @@ const LEADS_TO = {
   "C3 Corvette": "Chevrolet Corvette (C3)", "Chevy Cheyenne": "Chevrolet Cheyenne",
   "Cadillac 60 Special": "Cadillac Sixty Special", "Mustang": "Mustang", "Corvette": "Corvette",
   "Congress": "Congress", "AI Mode": "AI Mode", "Anti-Gravity": "Anti-gravity", "January 6th": "January 6",
+  "Colonia": "*", "Damen": "*", "Port of Los Angeles": "Port of Los Angeles", "Los Angeles": "Los Angeles", "Mecum": "Mecum Auctions",
   "Mach 1": "*", "Hemi": "*", "EVE": "*", "Opus 5": "*", "Johnson": "*", "Hollywood": "*", "Crickets": "*",
   "UK": "United Kingdom", "U.K.": "United Kingdom", "United Kingdom": "United Kingdom", "Trump": "Donald Trump",
   "The Crickets": "The Crickets", "Beatles": "The Beatles", "PBX": "Business telephone system#Private branch exchange"
@@ -56,6 +57,25 @@ test("wordings that are too general, or name something else", async () => {
     ["Chevy Cheyenne", "Chevrolet C/K"], ["Cadillac 60 Special", "Cadillac Series 60"],
     ["the jet maker", "Airbus"], ["1944", "World War II"], ["", "Airbus"]
   ]) assert.strictEqual(await aliasOf(name, title), "", name);
+});
+
+test("a part of the title that means other things too comes back as a short name", async () => {
+  const judged = async (name, title) => (await judgeWordings([{ name, title, key: articleKey(wikiArticleUrl(title)) }], lookup))[0];
+  for (const [name, title, short] of [
+    ["Colonia", "Colonia del Sacramento", "Colonia"], ["Damen", "Damen Group", "Damen"],
+    ["port of Colonia", "Colonia del Sacramento", "Colonia"], ["the Port of Colonia", "Colonia del Sacramento", "Colonia"],
+    ["Mustang", "Ford Mustang", "Mustang"], ["Hemis", "Chrysler Hemi engine", "Hemi"], ["Congress", "United States Congress", "Congress"],
+    ["Opus 5", "Claude (AI)", undefined], ["the jet maker", "Airbus", undefined]
+  ]) {
+    const result = await judged(name, title);
+    assert.deepStrictEqual([result.alias, result.short], ["", short], name);
+  }
+  // it can only mean this: an alias is enough, and the title stays
+  assert.deepStrictEqual(await judged("Mecum", "Mecum Auctions"), { alias: "Mecum" });
+  assert.deepStrictEqual(await judged("city of Mecum", "Mecum Auctions"), { alias: "Mecum" });
+  // the port is not the city, and a place's kind adds nothing to its own title
+  assert.deepStrictEqual((await judged("Port of Los Angeles", "Los Angeles")).alias, "");
+  assert.match((await judged("city of Colonia del Sacramento", "Colonia del Sacramento")).reason, /title/);
 });
 
 test("no alias that the title links already without its parentheses", async () => {

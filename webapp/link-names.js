@@ -1,5 +1,5 @@
 // Which names AutoBacklink (the Obsidian plugin) links to a note by itself, so this app
-// doesn't write aliases that add nothing. Shared by the browser (loaded before app.js,
+// doesn't write aliases that add nothing, and titles that make use of it. Shared by the browser (loaded before app.js,
 // exposes window.YTNGLinkNames), the server and the Node tests. No DOM, no network.
 //
 // The rules follow the plugin's own code (pipeline/variants.ts and orchestrator.ts, 1.7.0):
@@ -80,5 +80,53 @@
       .some((known) => known && [known, ...plurals(known)].some((form) => nameKey(form) === key));
   }
 
-  return { fileTitle, answersTo };
+  // Words that say what kind of thing it is, not which one: "the Group" is no name for
+  // "Damen Group", and the plugin would ask its AI about them in every note.
+  const KIND_ONLY = new RegExp("^(?:the|of|and|group|company|corporation|corp|inc|incorporated|limited|ltd|llc|plc|holdings|" +
+    "industries|international|national|american|association|foundation|institute|organization|agency|department|bureau|" +
+    "commission|committee|council|court|bank|university|college|school|hospital|museum|church|army|navy|air|force|" +
+    "city|county|town|village|state|states|province|region|district|island|islands|river|lake|mountain|mountains|" +
+    "park|street|airport|bridge|station|port|war|battle|treaty|act|agreement|north|south|east|west|new)$", "i");
+
+  // The part of an article's title that `name` consists of, spelled as in the title:
+  // "Colonia" of "Colonia del Sacramento", "Damen" of "Damen Group", "Mustang" of "Ford
+  // Mustang". "" when the name is the whole title or has other words. Of "Hollywood, Los
+  // Angeles" only the part before the comma counts. A title that has parentheses already
+  // can't take another pair.
+  function shortForm(name, title) {
+    if (/[()]/.test(title || "")) return "";
+    const key = (word) => nameKey(word.replace(/[.,;:]+$/, ""));
+    const all = String(title || "").trim().split(/\s+/);
+    const comma = all.findIndex((word) => word.endsWith(","));
+    const words = comma < 0 ? all : all.slice(0, comma + 1);
+    const wanted = String(name || "").trim().replace(/^the\s+/i, "").split(/\s+/).map(key);
+    if (!wanted[0] || wanted.length >= all.length || wanted.every((word) => KIND_ONLY.test(word))) return "";
+    const last = wanted.length - 1;
+    const same = (word, i) => key(word) === wanted[i] || (i === last && plurals(key(word)).includes(wanted[i]));
+    for (let at = 0; at + last < words.length; at += 1) {
+      const run = words.slice(at, at + wanted.length);
+      if (!run.every(same)) continue;
+      const short = run.join(" ").replace(/[,;:]+$/, "");
+      if (short.length < 2) return "";
+      // a capital in front, but "iPhone" stays
+      return /\p{Lu}/u.test(short) ? short : short.charAt(0).toUpperCase() + short.slice(1);
+    }
+    return "";
+  }
+
+  // The title of a note on something the video calls by a short name that can mean other
+  // things too: "Colonia (Colonia del Sacramento)". The plugin links "Colonia" to it once
+  // its AI has checked the context.
+  function shortTitle(short, title) {
+    return short && shortForm(short, title) === short ? `${short} (${title})` : "";
+  }
+
+  // Is `title` that kind of title, for `name`?
+  function isShortTitleFor(title, name) {
+    const inside = /\(([^()]+)\)$/.exec(title)?.[1] || "";
+    const short = withoutParentheses(title);
+    return Boolean(short) && shortTitle(short, inside) === title && nameKey(shortForm(name, inside)) === nameKey(short);
+  }
+
+  return { fileTitle, answersTo, shortForm, shortTitle, isShortTitleFor };
 });

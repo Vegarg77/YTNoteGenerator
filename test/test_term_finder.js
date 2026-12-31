@@ -367,6 +367,63 @@ test("server: scans saved by 1.13.0 carry over, also for notes linked since", as
   }
 });
 
+test("sortNames: a short name that means other things goes in the title", async () => {
+  const shorts = async (...names) => (await sorted(names)).candidates.map((c) => [c.title, c.short, c.aliases]);
+  assert.deepStrictEqual(await shorts(name("Colonia", "Colonia del Sacramento"), name("Damen", "Damen Group", "business")), [
+    ["Colonia del Sacramento", "Colonia", []], ["Damen Group", "Damen", []]
+  ]);
+  assert.deepStrictEqual(await shorts(name("port of Colonia", "Colonia del Sacramento")), [["Colonia del Sacramento", "Colonia", []]]);
+  // the summary has the full name as well, or it is a person
+  assert.deepStrictEqual(await shorts(name("Damen Group"), name("Damen", "Damen Group")), [["Damen Group", undefined, []]]);
+  assert.deepStrictEqual(await shorts(name("Johnson", "Lyndon B. Johnson")), [["Lyndon B. Johnson", undefined, []]]);
+  // the AI named the list of topics: each choice has its own
+  const [choice] = (await sorted([name("Colonia")])).candidates;
+  assert.deepStrictEqual(choice.options.map((o) => [o.title, o.short]), [["Colonia (film)", ""], ["Colonia del Sacramento", "Colonia"]]);
+});
+
+test("sortNames: a note with a short title is known by every name", async () => {
+  const made = note("Colonia (Colonia del Sacramento)", { aliases: ["Colonia del Sacramento"], source: "en|colonia del sacramento" });
+  const noSource = note("Colonia (Colonia del Sacramento)", { aliases: ["Colonia del Sacramento"] });
+  for (const existing of [made, noSource]) {
+    for (const item of [name("Colonia", "Colonia del Sacramento"), name("Colonia del Sacramento"), name("port of Colonia", "Colonia del Sacramento")]) {
+      const { candidates, have } = await sorted([item], [existing]);
+      assert.deepStrictEqual(candidates, [], item.name);
+      assert.deepStrictEqual(have, [{ name: item.name, note: existing.title }]); // and nothing to add
+    }
+  }
+  // the AI only said "Colonia": as with an alias, the note counts. "Colonia (film)" says nothing of the kind.
+  assert.deepStrictEqual((await sorted([name("Colonia")], [made])).have, [{ name: "Colonia", note: made.title }]);
+  assert.strictEqual((await sorted([name("Colonia")], [note("Colonia (film)")])).candidates.length, 1);
+  // another article that goes by the short name is still offered
+  assert.deepStrictEqual((await sorted([name("Colonia", "Seattle")], [made])).candidates.map((c) => c.title), ["Seattle"]);
+  // one that has the plain title keeps it
+  const { have } = await sorted([name("Colonia", "Colonia del Sacramento")], [note("Colonia del Sacramento", { source: "en|colonia del sacramento" })]);
+  assert.deepStrictEqual(have, [{ name: "Colonia", note: "Colonia del Sacramento" }]);
+});
+
+test("server: a picked term keeps its short name", async () => {
+  const vault = finderVault({ "Unsorted/A.md": linked("aaaaaaaaaaa", "Damen Group and Colonia."), "Unsorted/B.md": linked("bbbbbbbbbbb", "Damen.") });
+  const server = await vault.start();
+  try {
+    const review = async (id, names) => {
+      await server.post("/api/term-finder/names", { id, names });
+      return (await server.get(`/api/term-finder/note?id=${id}`)).candidates;
+    };
+    const a = await review("yt:aaaaaaaaaaa", [name("Damen Group", "Damen Group", "business"), name("Colonia", "Colonia del Sacramento")]);
+    let { queue } = await server.post("/api/term-finder/done", { id: "yt:aaaaaaaaaaa", add: [...a, { ...a[0], url: url("Airbus"), title: "Airbus", short: "Not in it" }] });
+    assert.deepStrictEqual(queue.map((q) => [q.title, q.short]), [["Damen Group", undefined], ["Colonia del Sacramento", "Colonia"], ["Airbus", undefined]]);
+    // a later video says "Damen"; picking it again without a short name keeps that
+    const [b] = await review("yt:bbbbbbbbbbb", [name("Damen", "Damen Group", "business")]);
+    ({ queue } = await server.post("/api/term-finder/done", { id: "yt:bbbbbbbbbbb", also: [b] }));
+    assert.strictEqual(queue[0].short, "Damen");
+    ({ queue } = await server.post("/api/term-finder/done", { id: "yt:aaaaaaaaaaa", add: [a[0]] }));
+    assert.strictEqual(queue[0].short, "Damen");
+  } finally {
+    await server.stop();
+    fs.rmSync(vault.root, { recursive: true });
+  }
+});
+
 test("server: a reset forgets the scans in the folder and nothing else", async () => {
   const text = linked("aaaaaaaaaaa", "Airbus and Zorp.");
   const pick = { key: "en|airbus", title: "Airbus", url: url("Airbus"), type: "business" };

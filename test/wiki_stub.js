@@ -8,7 +8,13 @@ const ARTICLES = {
   "Mercury": null, // disambiguation page
   "Visa Inc.": "American payment card company",
   "Business telephone system": "Telephone system used in business environments",
-  "Seattle": "City in Washington"
+  "Seattle": "City in Washington",
+  "Colonia del Sacramento": "City in Uruguay",
+  "Colonia": null,
+  "Damen Group": "Dutch shipbuilder",
+  "Damen": null,
+  "Lyndon B. Johnson": "President of the United States from 1963 to 1969",
+  "Johnson": null
 };
 const REDIRECTS = {
   "Boeing Company": { to: "Boeing" },
@@ -23,7 +29,7 @@ function page(title) {
   return {
     title, fullurl, pageid: 1,
     description: isList ? "Topics referred to by the same term" : ARTICLES[title],
-    extract: `${title} is\na thing.`,
+    extract: title === "Lyndon B. Johnson" ? "Lyndon Baines Johnson (; August 27, 1908 – January 22, 1973) was a president." : `${title} is\na thing.`,
     ...(isList ? { pageprops: { disambiguation: "" } } : {})
   };
 }
@@ -35,7 +41,7 @@ async function wikiFetch(url, options) {
   requests.push(Object.fromEntries(q));
   let body;
   if (q.get("action") === "parse") {
-    body = { parse: { wikitext: "* [[Mercury (planet)]], the closest planet\n* [[Mercury (automobile)]], a car brand" } };
+    body = { parse: { wikitext: q.get("page") === "Colonia" ? "* [[Colonia (film)]], 2015\n* [[Colonia del Sacramento]], a city in Uruguay" : "* [[Mercury (planet)]], the closest planet\n* [[Mercury (automobile)]], a car brand" } };
   } else if (q.get("generator") === "search") {
     body = /seattle/i.test(q.get("gsrsearch")) ? { query: { pages: [page("Seattle")] } } : { batchcomplete: true };
   } else {
