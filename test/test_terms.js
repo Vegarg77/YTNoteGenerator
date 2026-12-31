@@ -18,7 +18,7 @@ test("a note is known by its video, however its text was linked", () => {
   const id = readVideoNote(body("the Crickets", "https://www.youtube.com/watch?v=abc-DEF_123&t=5")).id;
   assert.strictEqual(id, "yt:abc-DEF_123");
   assert.strictEqual(readVideoNote(body("[[The Crickets]]", "https://youtu.be/abc-DEF_123?si=x")).id, id);
-  assert.strictEqual(readVideoNote(body("the Crickets", "gone")).id, summaryId("the Crickets"));
+  assert.strictEqual(readVideoNote(body("the Crickets", "gone\n\nSee https://youtu.be/otherVideo1")).id, summaryId("the Crickets"));
 });
 
 test("a note stays the same note after linking, highlighting and moving", () => {
