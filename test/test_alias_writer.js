@@ -28,6 +28,7 @@ test("addNames: a property it can't read for certain is refused", () => {
     "---\naliases: A\n---\n",                       // plain text, maybe with commas
     "---\naliases: [A,\n  B]\n---\n",               // a list over two lines
     "---\naliases: [A] # mine\n---\n",
+    "---\naliases: [A] # [mine]\n---\n",
     "---\naliases:\n  - A\n    more\n---\n",
     "---\naliases:\n  - A\n  # mine\n  - B\n---\n",
     "---\nalias: [A]\n---\n",
@@ -86,14 +87,16 @@ test("addAliases: the note is checked as it is on disk; a refused one isn't touc
 });
 
 test("addAliases: waits until a note that is being edited is quiet, and keeps the edit", async () => {
-  const note = tempNote(NOTE, 0);
-  try {
-    const adding = addAliases(note.file, ["N"], yes, { quietMs: 300 });
-    setTimeout(() => fs.writeFileSync(note.file, NOTE + "Typed just now\n"), 150);
-    assert.deepStrictEqual((await adding).added, ["N"]);
-    assert.strictEqual(note.read(), ADDED + "Typed just now\n");
-  } finally {
-    note.done();
+  for (const age of [0, -3600000]) { // just now, or saved by a device whose clock is ahead
+    const note = tempNote(NOTE, age);
+    try {
+      const adding = addAliases(note.file, ["N"], yes, { quietMs: 300 });
+      setTimeout(() => fs.writeFileSync(note.file, NOTE + "Typed just now\n"), 150);
+      assert.deepStrictEqual((await adding).added, ["N"]);
+      assert.strictEqual(note.read(), ADDED + "Typed just now\n");
+    } finally {
+      note.done();
+    }
   }
 });
 
