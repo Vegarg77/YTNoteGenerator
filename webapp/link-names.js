@@ -107,7 +107,9 @@
       const run = words.slice(at, at + wanted.length);
       if (!run.every(same)) continue;
       const short = run.join(" ").replace(/[,;:]+$/, "");
-      return short.length > 1 ? short.charAt(0).toUpperCase() + short.slice(1) : "";
+      if (short.length < 2) return "";
+      // a capital in front, but "iPhone" stays
+      return /\p{Lu}/u.test(short) ? short : short.charAt(0).toUpperCase() + short.slice(1);
     }
     return "";
   }

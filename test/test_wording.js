@@ -72,6 +72,7 @@ test("a part of the title that means other things too comes back as a short name
   }
   // it can only mean this: an alias is enough, and the title stays
   assert.deepStrictEqual(await judged("Mecum", "Mecum Auctions"), { alias: "Mecum" });
+  assert.deepStrictEqual(await judged("city of Mecum", "Mecum Auctions"), { alias: "Mecum" });
   // the port is not the city, and a place's kind adds nothing to its own title
   assert.deepStrictEqual((await judged("Port of Los Angeles", "Los Angeles")).alias, "");
   assert.match((await judged("city of Colonia del Sacramento", "Colonia del Sacramento")).reason, /title/);

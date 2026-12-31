@@ -53,6 +53,7 @@ test("shortForm: the part of a title that a name consists of", () => {
     ["Colonia", "Colonia del Sacramento", "Colonia"], ["Damen", "Damen Group", "Damen"], ["the Damen", "Damen Group", "Damen"],
     ["Mustang", "Ford Mustang", "Mustang"], ["Corvettes", "Chevrolet Corvette", "Corvette"], ["HEMI", "Chrysler Hemi engine", "Hemi"],
     ["Mach 1", "Ford Mustang Mach 1", "Mach 1"], ["Apple", "Apple Inc.", "Apple"], ["Hollywood", "Hollywood, Los Angeles", "Hollywood"],
+    ["iPhone", "Apple iPhone", "iPhone"], ["hot rod", "American hot rod", "Hot rod"],
     // the whole title, other words, or only what follows a comma
     ["Damen Group", "Damen Group", ""], ["Damen Shipyards", "Damen Group", ""], ["Sacramento Colonia", "Colonia del Sacramento", ""],
     ["Texas", "Paris, Texas", ""], ["Col", "Colonia del Sacramento", ""], ["", "Damen Group", ""], ["Damen", "", ""],
@@ -67,6 +68,7 @@ test("shortTitle: AutoBacklink reads the short name from it, and the full name i
   const title = shortTitle("Colonia", "Colonia del Sacramento");
   assert.strictEqual(title, "Colonia (Colonia del Sacramento)");
   check({ title }, ["Colonia"], ["Colonia del Sacramento"]);
+  assert.strictEqual(shortTitle("iPhone", "Apple iPhone"), "iPhone (Apple iPhone)");
   assert.strictEqual(shortTitle("", "Damen Group"), "");
   assert.strictEqual(shortTitle("Damen", "Damen Shipyards Group (company)"), "");
   assert.strictEqual(shortTitle("Foo", "Damen Group"), "");
