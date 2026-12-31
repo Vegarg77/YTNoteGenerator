@@ -7,6 +7,7 @@ const path = require("path");
 const { wikiFetch, requests } = require("./wiki_stub");
 const wiki = require("../lib/wiki");
 const { sortNames, unsortedNotes } = require("../lib/term-finder");
+const { summaryId } = require("../lib/video-note");
 const { startServer } = require("./server_helper");
 
 const url = (title) => wiki.wikiArticleUrl(title);
@@ -55,7 +56,7 @@ test("sortNames: an article without a note is a candidate", async () => {
   const { candidates, have, missing } = await sorted([name("Airbus", "Airbus", "business"), name("Zorp Quux")]);
   assert.deepStrictEqual(candidates, [{
     name: "Airbus", type: "business", match: "exact", key: "en|airbus", title: "Airbus", url: url("Airbus"),
-    description: "European aerospace corporation", extract: "Airbus is a thing."
+    description: "European aerospace corporation", extract: "Airbus is a thing.", aliases: []
   }]);
   assert.deepStrictEqual(have, []);
   assert.deepStrictEqual(missing, ["Zorp Quux"]);
@@ -102,6 +103,17 @@ test("sortNames: a shared name asks for a choice, a search hit is only a guess",
 test("sortNames: two names for one article make one candidate", async () => {
   const { candidates } = await sorted([name("Boeing"), name("Boeing Company")]);
   assert.deepStrictEqual(candidates.map((c) => c.name), ["Boeing"]);
+  assert.deepStrictEqual(candidates[0].aliases, ["Boeing Company"]);
+});
+
+test("sortNames: the summary's wordings come along, unless they are too general", async () => {
+  const { candidates } = await sorted([
+    name("Mercury", "Mercury (automobile)"), name("Mercury Cougar XR-7", "Mercury (automobile)"), name("Zorp 500", "Mercury"), name("Mercury")
+  ]);
+  assert.deepStrictEqual(candidates.map((c) => [c.title, c.match, c.aliases]), [
+    ["Mercury (automobile)", "exact", ["Mercury Cougar XR-7"]],
+    ["Mercury", "choice", ["Zorp 500"]]
+  ]);
 });
 
 // ---- order ----
@@ -184,6 +196,106 @@ test("server: scan, read, pick, and keep it all across a restart; the vault is u
   } finally {
     await server.stop();
     fs.rmSync(root, { recursive: true });
+  }
+});
+
+const linked = (video, summary) => `#### 2026-01-01  10:00\n\n###### Channel: C\n\n## Summary:\n\n${summary}\n\n## Transcript:\n\nx\n\n### Video Link:\n\nhttps://www.youtube.com/watch?v=${video}\n\n#VN`;
+
+function finderVault(files, store) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ytng-finder-"));
+  for (const [rel, text] of Object.entries({ ".obsidian/app.json": "{}", ...files })) {
+    fs.mkdirSync(path.dirname(path.join(root, "v", rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, "v", rel), text);
+  }
+  const file = path.join(root, "term-finder.json");
+  if (store) fs.writeFileSync(file, JSON.stringify(store));
+  const dir = path.join(root, "v/Unsorted");
+  return {
+    root, dir, file,
+    read: () => JSON.parse(fs.readFileSync(file, "utf8")),
+    start: () => startServer({
+      YTNG_ENV_FILE: path.join(root, ".env"), OBSIDIAN_VAULT_DIR: dir, OBSIDIAN_NOTE_DIR: dir, OBSIDIAN_DICTIONARY_DIR: dir, OBSIDIAN_BUSINESS_DIR: dir
+    }, ["-r", path.join(__dirname, "wiki_stub.js")])
+  };
+}
+
+test("server: linking a note keeps its scan and read mark; wordings from several notes add up", async () => {
+  const vault = finderVault({
+    "Unsorted/A.md": linked("aaaaaaaaaaa", "The Boeing Company built it."), "Unsorted/B.md": linked("bbbbbbbbbbb", "A Boeing 9000 XL flew.")
+  });
+  const server = await vault.start();
+  try {
+    const [a, b] = (await server.get("/api/term-finder")).notes.map((n) => n.id);
+    await server.post("/api/term-finder/names", { id: a, names: [name("The Boeing Company", "Boeing", "business")] });
+    await server.post("/api/term-finder/names", { id: b, names: [name("Boeing 9000 XL", "Boeing")] });
+    const pick = (await server.get(`/api/term-finder/note?id=${a}`)).candidates[0];
+    await server.post("/api/term-finder/done", { id: a, add: [pick] });
+    const again = (await server.get(`/api/term-finder/note?id=${b}`)).candidates[0];
+    const done = await server.post("/api/term-finder/done", { id: b, also: [{ key: again.key, aliases: again.aliases }, { key: "en|gone", aliases: ["x"] }] });
+    assert.deepStrictEqual(done.queue, [{
+      key: "en|boeing", title: "Boeing", url: url("Boeing"), type: "business", aliases: ["Boeing Company", "Boeing 9000 XL"]
+    }]);
+
+    fs.writeFileSync(path.join(vault.dir, "A.md"), linked("aaaaaaaaaaa", "[[Boeing]] built it."));
+    const list = await server.get("/api/term-finder");
+    assert.deepStrictEqual(list.notes.map((n) => [n.title, n.scanned, n.read]), [["A", true, true], ["B", true, true]]);
+
+    const { pairs } = await server.post("/api/term-finder/aliases", { pairs: [
+      { name: "Boeing 9000 XL", title: "Boeing", url: url("Boeing") }, { name: "Mercury", title: "Mercury (planet)" }
+    ] });
+    assert.deepStrictEqual(pairs.map((p) => p.alias), ["Boeing 9000 XL", ""]);
+    assert.match(pairs[1].reason, /too general/);
+  } finally {
+    await server.stop();
+    fs.rmSync(vault.root, { recursive: true });
+  }
+});
+
+test("server: scans saved by 1.13.0 carry over, also for notes linked since", async () => {
+  const names = (...list) => list.map((n) => name(n));
+  const same = "Ford and Dodge raced in Reno.";
+  const store = {
+    version: 1,
+    notes: {
+      [summaryId(same)]: { names: names("Ford", "Dodge"), read: "2026-12-30T01:00:00.000Z" },
+      // linking turned "the Crickets" and "Elkhart, Indiana" into the notes' titles
+      "7ea42d58ad287221ad23": { names: names("the Crickets", "Elkhart, Indiana", "Mecum", "Hemi"), read: "2026-12-30T02:00:00.000Z" },
+      "11111111111111111111": { names: names("Gone", "Missing", "Lost") },   // its note was deleted
+      "22222222222222222222": { names: names("Ford") },                      // too little to go by
+      "33333333333333333333": { names: names("Kiev", "Lviv", "Odesa") }      // fits two notes
+    },
+    queue: [{ key: "en|airbus", title: "Airbus", url: url("Airbus"), type: "term" }],
+    skipped: { "en|seattle": 1 }
+  };
+  const vault = finderVault({
+    "Unsorted/Same.md": linked("sssssssssss", same),
+    "Unsorted/Mecum.md": linked("mmmmmmmmmmm", "Mecum sold a Hemi. [[The Crickets]] played in [[Elkhart (Elkhart, Indiana)]]."),
+    "Unsorted/New.md": linked("nnnnnnnnnnn", "The Crickets, Elkhart, Indiana, Mecum and Hemi, never linked or scanned."),
+    "Unsorted/Partly.md": linked("ppppppppppp", "[[Mecum]] and a Hemi."),
+    "Videos/One.md": linked("ooooooooooo", "[[Kiev]], Lviv and Odesa."),
+    "Videos/Two.md": linked("ttttttttttt", "Kiev, [[Lviv]] and Odesa.")
+  }, store);
+  const before = fs.readFileSync(vault.file, "utf8");
+  let server = await vault.start();
+  try {
+    const seen = async () => (await server.get("/api/term-finder")).notes.map((n) => [n.title, n.scanned, n.read]);
+    const expected = [["Mecum", true, true], ["New", false, false], ["Partly", false, false], ["Same", true, true]];
+    assert.deepStrictEqual((await Promise.all([seen(), seen()])), [expected, expected]);
+    assert.strictEqual(fs.readFileSync(`${vault.file}.v1`, "utf8"), before);
+    const now = vault.read();
+    assert.strictEqual(now.version, 2);
+    assert.deepStrictEqual(Object.keys(now.notes).sort(), [
+      "11111111111111111111", "22222222222222222222", "33333333333333333333", "yt:mmmmmmmmmmm", "yt:sssssssssss"
+    ]);
+    assert.deepStrictEqual(now.notes["yt:mmmmmmmmmmm"], store.notes["7ea42d58ad287221ad23"]);
+    assert.deepStrictEqual([now.queue, now.skipped], [store.queue, store.skipped]);
+
+    await server.stop();
+    server = await vault.start();
+    assert.deepStrictEqual(await seen(), expected);
+  } finally {
+    await server.stop();
+    fs.rmSync(vault.root, { recursive: true });
   }
 });
 

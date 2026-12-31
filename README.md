@@ -102,6 +102,15 @@ summary they came from, so they can be generated together.
    in an earlier note.
 3. **Generate** everything you picked at once. Terms that fail stay on the list.
 
+The note gets Wikipedia's title, and the words your summaries use for it become aliases, so
+AutoBacklink can link them: "Galaxie 500 XL" on the note `Ford Galaxie`. If several summaries
+mention a term you picked, the wording of each one is added.
+
+- A wording is left out when Wikipedia uses it for something else, because an alias links in
+  every note: "Johnson" for `Lyndon B. Johnson` (a list of people), "Mustang" for
+  `Ford Mustang` (the horse).
+- Notes that already exist are never changed, so they don't gain aliases this way.
+
 - A to Z is the order of Obsidian's file list ("File name (A to Z)"): numbers sort by value,
   and case doesn't count. You can work through the folder and the finder side by side.
 - Unsorted is the **Video Notes Path** itself, not its subfolders. Once a note is moved out
@@ -113,8 +122,10 @@ summary they came from, so they can be generated together.
 - An empty or unreadable AI reply is retried once, then reported by note title. That note
   stays unscanned. Five failures in a row stop the scan.
 - Results are kept in `term-finder.json` next to the settings file (in Docker, the mounted
-  `/app/config`). A note is recognized by its summary's words, so renaming, linking or
-  highlighting it doesn't lose the scan; editing the summary's text does.
+  `/app/config`). A note is recognized by its video link, so renaming, moving, linking or
+  editing it doesn't lose the scan. Two notes on the same video count as one.
+- Scans saved by 1.13.0 or earlier are moved to this the first time the finder opens. The
+  file as it was stays beside it as `term-finder.json.v1`.
 
 ---
 
@@ -341,7 +352,11 @@ Request JSON:
 - `POST /api/term-finder/names` `{id, names}` – save a scan.
 - `GET /api/term-finder/note?id=` – summary, candidates with their articles, names that have
   notes, names without an article.
-- `POST /api/term-finder/done` `{id, add, skip}` – mark a note read and pick its terms.
+- `POST /api/term-finder/done` `{id, add, also, skip}` – mark a note read and pick its terms;
+  `also` adds wordings to terms picked earlier.
+- `POST /api/term-finder/aliases` `{pairs: [{name, title, url}]}` – the alias each wording
+  would give a note, or `""` and the reason. `url` is the Wikipedia link in the note. Nothing
+  is written.
 - `POST /api/term-finder/queue-remove` `{keys}` – take terms off the list.
 
 ### `POST /api/existing-note`

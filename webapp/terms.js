@@ -8,8 +8,8 @@
   const MAX_NAMES = 100; // a 3-5 paragraph summary has 40 at the most; this only stops a runaway reply
 
   // A summary as plain words: links become their text, and highlights, bold and escapes go.
-  // Linking or highlighting a note must not change this text, because the finder recognizes
-  // a scanned note by it (lib/video-note.js).
+  // Highlighting a note, or linking it with [[Note|its own words]], doesn't change this text:
+  // a note without a YouTube link is recognized by it (lib/video-note.js).
   function plainSummary(markdown) {
     return String(markdown || "")
       .replace(/\r\n?/g, "\n")

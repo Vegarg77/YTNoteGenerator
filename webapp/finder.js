@@ -399,7 +399,8 @@ window.YTNGFinder = (function () {
     try {
       const saved = await api("POST", "/done", {
         id,
-        add: picked.map((c) => ({ title: (c.choice || c).title, url: (c.choice || c).url, type: c.type })),
+        add: picked.map((c) => ({ title: (c.choice || c).title, url: (c.choice || c).url, type: c.type, aliases: c.aliases })),
+        also: review.queued.map((c) => ({ key: c.key, aliases: c.aliases })),
         skip: review.candidates.filter((c) => c.offered && !c.picked).map((c) => c.key)
       });
       state = { ...state, ...saved };
@@ -433,7 +434,7 @@ window.YTNGFinder = (function () {
     renderQueue();
     try {
       const items = state.queue.map((item) => ({
-        entry: { title: item.title, url: item.url, queueKey: item.key },
+        entry: { title: item.title, url: item.url, queueKey: item.key, aliases: item.aliases },
         itemType: item.type === "business" ? "business" : "dictionary"
       }));
       const results = await runWikipediaItems(items) || [];
