@@ -12,7 +12,7 @@ const { startServer } = require("./server_helper");
 
 const url = (title) => wiki.wikiArticleUrl(title);
 const name = (n, article = n, type = "term") => ({ name: n, article, type });
-const note = (title, { aliases = [], source = "" } = {}) => ({ file: `/v/${title}.md`, title, aliases, source, video: null });
+const note = (title, { aliases = [], source = "", sourceTitle = "" } = {}) => ({ file: `/v/${title}.md`, title, aliases, source, sourceTitle, video: null });
 
 async function sorted(names, notes = [], links = []) {
   const real = global.fetch;
@@ -399,6 +399,34 @@ test("sortNames: a note with a short title is known by every name", async () => 
   // one that has the plain title keeps it
   const { have } = await sorted([name("Colonia", "Colonia del Sacramento")], [note("Colonia del Sacramento", { source: "en|colonia del sacramento" })]);
   assert.deepStrictEqual(have, [{ name: "Colonia", note: "Colonia del Sacramento" }]);
+});
+
+test("sortNames: a note is recognized however it was titled or linked", async () => {
+  const stanford = name("Stanford", "Stanford University", "business");
+  const nsfnet = name("NSFNET", "National Science Foundation Network");
+  for (const [item, existing] of [
+    [stanford, note("Stanford", { source: "en|stanford university" })],
+    [stanford, note("Stanford")],
+    [stanford, note("Stanford (Stanford University)")],
+    [stanford, note("Stanford", { source: "en|stanford", sourceTitle: "Stanford" })], // Wikipedia's link leads on
+    [nsfnet, note("NSFNET", { source: "en|nsfnet", sourceTitle: "NSFNET" })],
+    [nsfnet, note("NSFNET (National Science Foundation Network)")],
+    [nsfnet, note("My network", { aliases: ["NSFNET"], source: "en|nsfnet", sourceTitle: "NSFNET" })]
+  ]) {
+    const { candidates, have } = await sorted([item], [existing]);
+    assert.deepStrictEqual([candidates, have], [[], [{ name: item.name, note: existing.title }]], JSON.stringify(existing));
+  }
+  // a note about another article, or one that doesn't say: still offered, with a word on it
+  for (const [item, existing] of [
+    [stanford, note("Stanford", { source: "en|seattle", sourceTitle: "Seattle" })],
+    [stanford, note("Stanford", { source: "en|mercury", sourceTitle: "Mercury" })],
+    [stanford, note("Stanford (university)")]
+  ]) assert.deepStrictEqual((await sorted([item], [existing])).candidates.map((c) => [c.title, c.similar]), [["Stanford University", existing.title]]);
+  // the parentheses tell the two apart
+  const [car] = (await sorted([name("Mercury", "Mercury (automobile)")], [note("Mercury (planet)")])).candidates;
+  assert.strictEqual(car.similar, undefined);
+  // an alias to add is still offered
+  assert.deepStrictEqual((await sorted([name("Cisco Systems", "Cisco")], [note("Cisco", { source: "en|cisco" })])).have.map((h) => h.alias), ["Cisco Systems"]);
 });
 
 test("server: a picked term keeps its short name", async () => {

@@ -100,7 +100,7 @@ summary they came from, so they can be generated together.
    (description and opening lines) and a suggested type, term or business. Uncheck what you
    don't want, then **Pick … & next note**. A sure match starts checked. Three kinds start
    unchecked: a search guess, a name another of your notes goes by, and a term you unchecked
-   in an earlier note. Every name the scan found is highlighted wherever the summary has it.
+   in an earlier note. Every name that is listed is highlighted wherever the summary has it.
    Each term has its own color, and the lists beside the summary show it in the same one.
    Point at a term on either side to see only its places.
 3. **Generate** everything you picked at once. Terms that fail stay on the list.
@@ -135,8 +135,11 @@ mention a term you picked, the wording of each one is added.
   it leaves the finder; its picked terms stay on the list.
 - Nothing is generated from a note you haven't gone through. Apart from the aliases above,
   the finder never edits a note, and it never moves or files one.
-- Names that already have a note anywhere in the vault are left out and listed under the
-  candidates, as are names without a Wikipedia article, so a wrong match can be noticed.
+- Names that already have a note anywhere in the vault are left out: they are neither listed
+  nor highlighted, unless the note can get an alias. A note counts by the Wikipedia article in
+  its References (also when Wikipedia has renamed it since), its title, the name in its
+  title's parentheses, or an alias. Names without a Wikipedia article are listed under the
+  candidates.
 - An empty or unreadable AI reply is retried once, then reported by note title. That note
   stays unscanned. Five failures in a row stop the scan.
 - **Reset scans** puts every note in the folder back to not scanned and not read, for running

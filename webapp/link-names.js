@@ -121,12 +121,17 @@
     return short && shortForm(short, title) === short ? `${short} (${title})` : "";
   }
 
+  // "Stanford (Stanford University)" -> "Stanford University"
+  function inParentheses(title) {
+    return withoutParentheses(title) && /\(([^()]+)\)\s*$/.exec(title)[1].trim();
+  }
+
   // Is `title` that kind of title, for `name`?
   function isShortTitleFor(title, name) {
-    const inside = /\(([^()]+)\)$/.exec(title)?.[1] || "";
+    const inside = inParentheses(title);
     const short = withoutParentheses(title);
     return Boolean(short) && shortTitle(short, inside) === title && nameKey(shortForm(name, inside)) === nameKey(short);
   }
 
-  return { fileTitle, answersTo, shortForm, shortTitle, isShortTitleFor };
+  return { fileTitle, withoutParentheses, inParentheses, answersTo, shortForm, shortTitle, isShortTitleFor };
 });
