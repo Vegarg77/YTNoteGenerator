@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { plainSummary, buildNameMessages, parseNames, splitTagReply, MAX_NAMES } = require("../webapp/terms");
+const { plainSummary, buildNameMessages, parseNames, splitTagReply, markTerms, termLook, MAX_NAMES } = require("../webapp/terms");
 const { readVideoNote, summaryId } = require("../lib/video-note");
 const { escapeInlineTags } = require("../webapp/tagging");
 
@@ -90,4 +90,32 @@ test("splitTagReply: tags survive a broken name list, and the reverse", () => {
 test("buildNameMessages: sends the plain summary", () => {
   const [, user] = buildNameMessages({ title: "T", summary: "On [[M1 Abrams|Abrams tanks]]." });
   assert.match(user.content, /SUMMARY:\nOn Abrams tanks\.$/);
+});
+
+// "[0:Boeing] and ..." for the parts of one block
+const show = (parts) => parts.map((p) => (p.term < 0 ? p.text : `[${p.term}:${p.parts ? show(p.parts) : p.text}]`)).join("");
+
+test("markTerms: every place of a term, plurals and all its names", () => {
+  const blocks = ["Elon Musk’s Boeing 747s beat Airbus.", "Musk sold a Boeing 747 (C++). Boeings, Airbuses and MuskRat."];
+  const marked = markTerms(blocks, [["Elon Musk", "Musk"], ["Boeing 747"], ["Airbus"], ["C++"], ["Tesla"]]);
+  assert.deepStrictEqual(marked.map(show), [
+    "[0:Elon Musk]’s [1:Boeing 747s] beat [2:Airbus].",
+    "[0:Musk] sold a [1:Boeing 747] ([3:C++]). Boeings, Airbuses and MuskRat."
+  ]);
+  assert.deepStrictEqual(markTerms(["Nothing here"], []), [[{ text: "Nothing here", term: -1 }]]);
+});
+
+test("markTerms: the longest name wins, and a name with no place of its own shows inside it", () => {
+  const terms = [["Ford"], ["Ford Galaxie"], ["Galaxie 500 XL"], ["Galaxie"]];
+  assert.deepStrictEqual(markTerms(["Ford made the Ford Galaxie and the Galaxie 500 XL."], terms).map(show),
+    ["[0:Ford] made the [1:Ford [3:Galaxie]] and the [2:[3:Galaxie] 500 XL]."]);
+});
+
+test("markTerms: names are matched as written, and in any case only when that finds nothing", () => {
+  assert.deepStrictEqual(markTerms(["The US told us: O’Brien’s"], [["US"], ["O'Brien"], ["the"]]).map(show), ["[2:The] [0:US] told us: [1:O’Brien]’s"]);
+});
+
+test("termLook: every term of a note has its own look", () => {
+  const looks = Array.from({ length: MAX_NAMES }, (_, n) => termLook(n));
+  assert.strictEqual(new Set(looks.map((l) => `${l.style}/${l.hue}`)).size, MAX_NAMES);
 });

@@ -50,6 +50,50 @@
 
   const squash = (s) => String(s || "").replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 
+  // Where the terms stand in a text, for highlighting. `terms` is a list of terms, each a list
+  // of the names the text uses for it. Every place counts, plurals too, and the longest name
+  // wins: "Ford Galaxie" is not also "Ford". Names are matched as written, so "US" is not
+  // "us". A name found nowhere that way gets a second look, in any case and inside longer
+  // names. Returns each block as parts: { text, term (index, or -1), parts? (terms inside) }.
+  function markTerms(blocks, terms) {
+    const termOf = new Map(); // name -> term
+    terms.forEach((names, i) => names.forEach((name) => { if (squash(name) && !termOf.has(squash(name))) termOf.set(squash(name), i); }));
+
+    const split = (text, names, flags) => {
+      const lower = flags.includes("i");
+      const key = (s) => (lower ? squash(s).toLowerCase() : squash(s));
+      const byKey = new Map(names.map((name) => [key(name), name]));
+      const source = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['‘’ʼ]").replace(/"/g, '["“”]').replace(/ /g, "\\s+");
+      const any = [...names].sort((a, b) => b.length - a.length).map(source).join("|");
+      const parts = [];
+      let at = 0;
+      for (const m of names.length ? text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])(${any})s?(?![\\p{L}\\p{N}])`, flags)) : []) {
+        if (m.index > at) parts.push({ text: text.slice(at, m.index), term: -1 });
+        const name = byKey.get(key(m[1]));
+        parts.push({ text: m[0], term: termOf.get(name), name });
+        at = m.index + m[0].length;
+      }
+      if (at < text.length) parts.push({ text: text.slice(at), term: -1 });
+      return parts;
+    };
+
+    const first = blocks.map((text) => split(text, [...termOf.keys()], "gu"));
+    const found = new Set(first.flat().map((part) => part.name));
+    const rest = [...termOf.keys()].filter((name) => !found.has(name));
+    return first.map((parts) => parts.flatMap(({ text, term }) => {
+      const inner = split(text, rest.filter((name) => termOf.get(name) !== term), "giu").map((part) => ({ text: part.text, term: part.term }));
+      if (term < 0) return inner;
+      return [inner.some((part) => part.term >= 0) ? { text, term, parts: inner } : { text, term }];
+    }));
+  }
+
+  // The look of the nth highlight: 12 hues in each of 4 styles (styles.css), so 48 that can be
+  // told apart. Neighbors get hues far from each other. After 48 the hues only shift a little.
+  function termLook(n) {
+    const round = Math.floor(n / 12);
+    return { hue: ((n % 12) * 150 + round * 15 + Math.floor(n / 48) * 7) % 360, style: round % 4 };
+  }
+
   // Keep only usable entries: a name the summary really contains, once, with a clean
   // article title and a known type.
   function cleanNames(list, summary) {
@@ -136,5 +180,5 @@
     }
   }
 
-  return { MAX_NAMES, NAME_RULES, plainSummary, buildNameMessages, cleanNames, parseNames, splitTagReply };
+  return { MAX_NAMES, NAME_RULES, plainSummary, buildNameMessages, markTerms, termLook, cleanNames, parseNames, splitTagReply };
 });

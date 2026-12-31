@@ -702,12 +702,21 @@ select {
 
 .finder-summary { font-size: 16px; line-height: 1.65; }
 .finder-summary p { margin-bottom: 14px; }
-.finder-summary mark {
-  background: rgba(56, 189, 248, 0.18);
-  color: inherit;
+
+/* One look for each term of a note: --hue and one of four styles (termLook in terms.js). */
+mark.term {
+  padding: 1px 3px;
   border-radius: 4px;
-  padding: 0 2px;
+  color: inherit;
+  background: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
+mark.term-0 { background: oklch(0.82 0.14 var(--hue)); color: #0b1121; }
+mark.term-1 { background: oklch(0.42 0.13 var(--hue)); color: #fff; }
+mark.term-2 { box-shadow: inset 0 0 0 2px oklch(0.75 0.15 var(--hue)); }
+mark.term-3 { box-shadow: inset 0 -3px oklch(0.75 0.15 var(--hue)); border-radius: 0; }
+.finder-summary.pointing mark.term:not(.on) { background: none; box-shadow: none; color: inherit; }
 
 .candidate {
   display: flex;
