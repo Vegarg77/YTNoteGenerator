@@ -93,6 +93,7 @@ const TERM_FINDER_ROUTES = {
   "GET /api/term-finder/summary": (appCfg, { query }) => termFinder.getSummary(appCfg, query.get("id")),
   "GET /api/term-finder/note": (appCfg, { query, signal }) => termFinder.reviewNote(appCfg, query.get("id"), signal),
   "POST /api/term-finder/names": (appCfg, { body }) => termFinder.saveScan(appCfg, body.id, body.names),
+  "POST /api/term-finder/aliases": (appCfg, { body, signal }) => termFinder.aliasesForPairs(body.pairs, signal),
   "POST /api/term-finder/done": (appCfg, { body }) => termFinder.finishNote(body.id, body),
   "POST /api/term-finder/queue-remove": (appCfg, { body }) => termFinder.removeFromQueue(body.keys)
 };

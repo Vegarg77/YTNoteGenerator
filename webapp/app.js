@@ -1045,6 +1045,12 @@ function resolveWikipediaSource(term, wikiData) {
   };
 }
 
+// The article's other names, then the words the video summaries use for it (term finder).
+function noteAliases(source, entry) {
+  const title = source.noteTitle.toLowerCase();
+  return [...source.aliases, ...(entry.aliases || []).filter((alias) => alias.toLowerCase() !== title)];
+}
+
 // A queued term that turns out to be a disambiguation page cannot become a note — the
 // "article" is just a list of topics. Detect that before the run starts so the user gets
 // a choice instead of a note built from the bare list.
@@ -1207,7 +1213,7 @@ ${extract.slice(0, 180000)}`
     sourceUrl: articleUrl,
     location: wikiData?.location || null,
     tags: noteTags,
-    aliases: source.aliases
+    aliases: noteAliases(source, entry)
   });
 
   throwIfCancelled(signal);
@@ -1348,7 +1354,7 @@ ${extract.slice(0, 180000)}`
     sourceUrl: articleUrl,
     location: wikiData?.location || null,
     tags: noteTags,
-    aliases: source.aliases
+    aliases: noteAliases(source, entry)
   });
 
   throwIfCancelled(signal);
