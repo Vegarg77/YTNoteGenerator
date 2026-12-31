@@ -14,9 +14,15 @@ const ARTICLES = {
   "Damen Group": "Dutch shipbuilder",
   "Damen": null,
   "Lyndon B. Johnson": "President of the United States from 1963 to 1969",
-  "Johnson": null
+  "Johnson": null,
+  "Stanford University": "University in California",
+  "National Science Foundation Network": "Network from 1985 to 1995",
+  "Cisco": "American technology company"
 };
 const REDIRECTS = {
+  "Stanford": { to: "Stanford University" },
+  "NSFNET": { to: "National Science Foundation Network" },
+  "Cisco Systems": { to: "Cisco" },
   "Boeing Company": { to: "Boeing" },
   "Private branch exchange": { to: "Business telephone system", tofragment: "Private branch exchange" }
 };

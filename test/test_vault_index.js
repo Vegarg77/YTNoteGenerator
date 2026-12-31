@@ -74,6 +74,11 @@ test("parseNote: source article, CRLF and BOM, video notes", () => {
 test("parseNote: a hand-made list of Wikipedia links is nobody's source", () => {
   const text = "Hi\n\n## References\n- https://en.wikipedia.org/wiki/A\n- https://en.wikipedia.org/wiki/B";
   assert.strictEqual(vi.parseNote("/v/a.md", text).source, "");
+  assert.strictEqual(vi.parseNote("/v/a.md", text).sourceTitle, "");
+  const one = (link) => vi.parseNote("/v/a.md", `## References\n- ${link}\n`).sourceTitle;
+  assert.strictEqual(one("https://en.wikipedia.org/wiki/NSFNET"), "NSFNET");
+  assert.strictEqual(one("https://en.wikipedia.org/wiki/Dibb%C4%81_x#History"), "Dibbā x");
+  assert.strictEqual(one("https://de.wikipedia.org/wiki/Damen"), "");
   assert.strictEqual(vi.parseNote("/v/a.md", "See https://en.wikipedia.org/wiki/A").source, "");
 });
 

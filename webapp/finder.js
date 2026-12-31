@@ -305,19 +305,22 @@ window.YTNGFinder = (function () {
     if (upcoming) fetchReview(upcoming).catch(() => {});
   }
 
-  // Every name the scan found, highlighted wherever the summary has it. Each term has a look
-  // of its own, given out in reading order, and the lists beside the summary wear the same.
+  // The names beside the summary, highlighted wherever the summary has them. Each term has a
+  // look of its own, given out in reading order, and the lists wear the same. A name that has
+  // a note and nothing to add to it stays plain, and so does "Ford" inside "Ford Galaxie".
   function renderSummary() {
     const terms = [
       ...current.candidates.map((c) => c.names),
       ...current.queued.map((c) => c.names),
-      ...current.have.map((h) => [h.name]),
+      ...current.wordings.map((h) => [h.name]),
       ...current.missing.map((name) => [name])
     ];
+    const shown = terms.length;
+    terms.push(...current.have.filter((h) => !h.alias).map((h) => [h.name]));
     const blocks = plainSummary(current.summary).split(/\n+/).filter((b) => b.trim()).map((b) => b.replace(/^#{1,6}\s+/, ""));
     const looks = new Map(); // term -> n
     const draw = (parts) => parts.map((part) => {
-      if (part.term < 0) return part.text;
+      if (part.term < 0 || part.term >= shown) return part.text;
       if (!looks.has(part.term)) looks.set(part.term, looks.size);
       const mark = highlight(make("mark"), looks.get(part.term));
       mark.append(...(part.parts ? draw(part.parts) : [part.text]));
@@ -447,19 +450,18 @@ window.YTNGFinder = (function () {
     return row;
   }
 
-  // What was left out, so a wrong match is still noticeable.
+  // The other names in the summary. Those that have a note already are not mentioned.
   function renderRest() {
     const holder = el("finderRest");
     holder.innerHTML = "";
     const line = (label, items) => {
       if (!items.length) return;
       const p = make("p", "", `${label} (${items.length}): `);
-      items.forEach(([name, note], i) => p.append(i ? ", " : "", termLabel(name), note ? ` → ${note}` : ""));
+      items.forEach((name, i) => p.append(i ? ", " : "", termLabel(name)));
       holder.appendChild(p);
     };
-    line("Already picked", current.queued.map((c) => [c.name]));
-    line("You have notes for", current.have.map((h) => [h.name, h.note.toLowerCase() === h.name.toLowerCase() ? "" : h.note]));
-    line("No Wikipedia article", current.missing.map((name) => [name]));
+    line("Already picked", current.queued.map((c) => c.name));
+    line("No Wikipedia article", current.missing);
   }
 
   function renderDone() {
