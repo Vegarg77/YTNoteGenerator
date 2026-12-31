@@ -92,10 +92,9 @@ For each video, the app:
 Lists the proper nouns in your unsorted video notes that have no note yet, next to the
 summary they came from, so they can be generated together.
 
-1. **Scan** the notes that haven't been scanned: the next 1 (for a quick test), 10 or
-   50, or all of them, A to Z by file name. Each takes one short AI call over its whole
-   summary. New videos need no scan, because the tagging call lists their names too. A scan
-   can be stopped and picked up again.
+1. **Scan** the notes that haven't been scanned: the next 1, 5 or 10, A to Z by file name.
+   Each takes one short AI call over its whole summary. New videos need no scan, because the
+   tagging call lists their names too. A scan can be stopped and picked up again.
 2. **Read** one summary at a time, A to Z. Each candidate shows its Wikipedia article
    (description and opening lines) and a suggested type, term or business. Uncheck what you
    don't want, then **Pick … & next note**. A sure match starts checked. Three kinds start
