@@ -151,6 +151,23 @@ mention a term you picked, the wording of each one is added.
 - Scans saved by 1.13.0 or earlier are moved to this the first time the finder opens. The
   file as it was stays beside it as `term-finder.json.v1`.
 
+#### Business notes without a Wikipedia link
+
+Dictionary and business notes end with their Wikipedia link, under **References**. That is how
+the finder knows that the note "Dodge (automobile brand)" is the Dodge in a video. For older or
+hand-made business notes without it, a script adds the link:
+
+```bash
+docker exec ytnotegenerator node scripts/link-business-notes.js --folder "Companies"  # looks, changes nothing
+docker exec ytnotegenerator node scripts/link-business-notes.js --apply               # adds what it found
+docker exec ytnotegenerator node scripts/link-business-notes.js --undo                # takes it out again
+```
+
+The first run lists every business note: linked already, would get a link (with the article), or
+left alone with the reason. An article counts only when the note's own names, numbers, founder,
+year and headquarters are in it. Without `--folder` it takes the notes that have this app's
+business layout. `--apply` keeps a copy of each note in `business-links` next to the settings file.
+
 ---
 
 ## Architecture
@@ -443,13 +460,15 @@ Request JSON:
 - `webapp/index.html` – tabbed web UI structure
 - `webapp/app.js` – frontend logic (YouTube + Wikipedia processing, OpenAI integration)
 - `webapp/styles.css` – UI styles
-- `lib/alias-writer.js` – adds aliases to an existing note; the only code that changes one
+- `lib/alias-writer.js` – adds aliases to an existing note; the only code that writes to one
+- `lib/business-links.js` – finds the Wikipedia article of a business note that has no link to it
 - `webapp/link-names.js` – which names AutoBacklink links to a note by itself (browser and server)
 - `lib/vault-index.js` – index of the vault's notes, for the existing-note check (read-only)
 - `lib/term-finder.js` – term finder: saved scans, matching names to notes and articles
 - `lib/video-note.js` – reads the video notes this app writes
 - `webapp/finder.js` – term finder tab
 - `webapp/terms.js` – proper-noun prompt and reply parsing (browser and server)
+- `scripts/link-business-notes.js` – adds that link to the business notes you already have
 - `scripts/fetch_transcript.py` – optional Python transcript utility (legacy)
 - `.env.example` – environment variable template
 - `Dockerfile` – container image definition (Node.js + Python)
