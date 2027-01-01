@@ -168,15 +168,18 @@ async function undo() {
   if (!log) throw new Error("There is nothing to undo.");
   const done = [];
   const left = [];
+  const again = []; // may work the next time
   for (const change of JSON.parse(fs.readFileSync(log, "utf8"))) {
     try {
       await changeNote(change.file, (text) => ({ text: removeLink(text, change) }));
       done.push(change.name);
     } catch (err) {
+      if (err.code !== "ENOENT" && !/isn't there/.test(err.message)) again.push(change);
       left.push(`${change.name}: ${err.code === "ENOENT" ? "it was moved or deleted" : err.message}. As it was: ${change.copy}`);
     }
   }
-  fs.renameSync(log, path.join(path.dirname(log), "undone.json"));
+  if (again.length) writeJson(log, again);
+  else fs.renameSync(log, path.join(path.dirname(log), "undone.json"));
   list("Link taken out", done);
   list("Left as they are", left);
 }
